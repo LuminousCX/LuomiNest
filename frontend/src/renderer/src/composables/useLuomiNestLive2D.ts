@@ -274,7 +274,13 @@ export const useLuomiNestLive2D = (canvasRef: Ref<HTMLCanvasElement | null>) => 
       availableExpressions.value = caps.expressions
 
       const urlParts = url.split('/')
-      currentModelName.value = urlParts[2] || 'Unknown'
+      // 导入模型的 URL host 是 percent-encode 过的（avatar-protocol 导入时
+      // encodeURIComponent），展示名先解码还原；解码失败按原样回退
+      try {
+        currentModelName.value = decodeURIComponent(urlParts[2]) || 'Unknown'
+      } catch {
+        currentModelName.value = urlParts[2] || 'Unknown'
+      }
       currentModelUrl.value = url
 
       try {

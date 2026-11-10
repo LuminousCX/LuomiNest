@@ -343,6 +343,17 @@ export function registerAvatarIpc(): void {
       const modelFileName = basename(selectedFile)
       const modelName = modelFileName.replace('.model3.json', '')
 
+      // 保留前缀冲突防护：模型名会作为协议 URL 的 host 使用，若与类型前缀
+      // （live2d/vrm/pixel/spine/png）重名，会被协议按新格式路由到
+      // builtin/imported 的类型目录而非 userData/live2d/<模型名>/，必然 404
+      // —— 导入期直接拒绝，避免静默故障
+      if (isModelTypePrefix(modelName)) {
+        return {
+          success: false,
+          error: `模型名 "${modelName}" 与保留类型前缀冲突，请重命名 model3.json 后重试`
+        }
+      }
+
       const destDir = join(PATHS.live2d, modelName)
 
       if (existsSync(destDir)) {
@@ -370,7 +381,11 @@ export function registerAvatarIpc(): void {
         return { success: false, error: 'Invalid model3.json: parse error' }
       }
 
-      const modelUrl = `luominest-avatar://${modelName}/${modelFileName}`
+      // host 与路径统一 percent-encode：NTFS 文件名允许空格/#/%，而空格是 URL
+      // forbidden host code point（渲染层 new URL 直接抛错）、# 会被切成 fragment
+      // （协议层 400）、% 会被误解码。协议层 decodeURIComponent 已按编码语义取
+      // host/path，编码后的 URL 全链路自洽（后端 path 映射保留原样不做二次处理）
+      const modelUrl = `luominest-avatar://${encodeURIComponent(modelName)}/${encodeURIComponent(modelFileName)}`
 
       const modelRecord: ImportedModelRecord = {
         id: `imported-${Date.now()}`,

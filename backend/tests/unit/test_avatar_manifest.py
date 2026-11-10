@@ -113,6 +113,23 @@ def test_electron_record_standard_url_path_mapping():
     assert model.path == "png/foo/manifest.json"
 
 
+def test_electron_record_encoded_url_keeps_raw():
+    """percent-encode 过的 URL（导入端 encodeURIComponent 后的空格等）：
+    path 保留原始编码形态，不做二次解码——协议层 decodeURIComponent 已按
+    编码语义取 host/path，两层各自解码一次即全链路自洽。"""
+    record = {
+        "id": "imported-1730000000001",
+        "name": "My Model",
+        "url": "luominest-avatar://My%20Model/My%20Model.model3.json",
+        "scale": 0.25,
+        "type": "live2d",
+        "tags": ["Imported"],
+    }
+    model = _electron_record_to_manifest(record)
+    assert model.name == "My Model"
+    assert model.path == "live2d/My%20Model/My%20Model.model3.json"
+
+
 async def test_electron_imported_models_end_to_end(tmp_path):
     """imported-models.json → init → list_models 可列出该模型且 path 正确。"""
     manager = _make_manager(tmp_path)

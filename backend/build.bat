@@ -51,20 +51,24 @@ echo Installing PyInstaller...
 pip install pyinstaller --quiet
 
 echo Installing project dependencies (dev mode)...
-REM Retry up to 3 times for network resilience
+REM Retry up to 3 times for network resilience；镜像不可达时回退官方 PyPI
+REM （实录：2026-11-11 04:30 清华镜像 hatchling from versions: none，官方源可达）
 set RETRY_COUNT=0
 :INSTALL_RETRY
 pip install -e ".[dev]" --quiet
-if %ERRORLEVEL% neq 0 (
-    set /a RETRY_COUNT+=1
-    if !RETRY_COUNT! lss 3 (
-        echo [WARNING] Install attempt !RETRY_COUNT! failed, retrying...
-        timeout /t 5 /nobreak >nul
-        goto INSTALL_RETRY
-    )
+if %ERRORLEVEL% equ 0 goto INSTALL_DONE
+set /a RETRY_COUNT+=1
+if !RETRY_COUNT! geq 3 (
     echo [WARNING] Dev dependencies failed after retries, installing base only...
-    pip install -e . --quiet
+    pip install -e . --quiet -i https://pypi.org/simple
+    goto INSTALL_DONE
 )
+echo [WARNING] Install attempt !RETRY_COUNT! failed, retrying with official PyPI fallback...
+REM ping 延时代替 timeout /t：Git Bash 环境 PATH 下 timeout 会被 coreutils 截胡
+ping -n 6 127.0.0.1 >nul
+pip install -e ".[dev]" --quiet -i https://pypi.org/simple
+if %ERRORLEVEL% neq 0 goto INSTALL_RETRY
+:INSTALL_DONE
 
 echo.
 echo [4/5] Checking for spec file...
