@@ -4,6 +4,7 @@ import { platform } from 'os'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { PATHS } from './paths'
 import { createLuomiNestLogger } from './luomi-logger'
+import { registerWindowCsp } from './csp-registry'
 import { handleIpc, onIpc } from './typed-ipc'
 import { IpcChannels, type IpcPushChannel } from '@shared/ipc-types'
 
@@ -34,6 +35,12 @@ export const LUOMINEST_BUILTIN_MODELS: ImportedModelRecord[] = [
   { id: 'llny', name: 'Llny', url: 'luominest-avatar://llny/llny.model3.json', scale: 0.25, type: 'live2d', tags: ['Default', 'Cubism4', 'Built-in'] },
   { id: 'hiyori', name: 'Hiyori', url: 'luominest-avatar://hiyori/Hiyori.model3.json', scale: 0.25, type: 'live2d', tags: ['Cubism4', 'Built-in'] }
 ]
+
+// 桌宠家族窗口（桌宠主窗 + 聊天小窗）共用同一份 CSP，经 csp-registry 注册
+// （修复与主窗 onHeadersReceived 互相覆盖的问题，见 csp-registry.ts）
+const registerPetWindowCsp = (webContents: Electron.WebContents): void => {
+  registerWindowCsp(webContents, isDev ? CSP_DEV : CSP_PROD)
+}
 
 export const loadImportedModels = (): ImportedModelRecord[] => {
   const filePath = PATHS.importedModelsPath
@@ -113,6 +120,7 @@ const createDesktopPetChat = (mainWindow: BrowserWindow | null): BrowserWindow =
       backgroundThrottling: false,
     },
   })
+  registerPetWindowCsp(desktopPetChatWindow.webContents)
   desktopPetChatWindow.setAlwaysOnTop(true, 'floating')
   desktopPetChatWindow.setVisibleOnAllWorkspaces(true)
   desktopPetChatWindow.once('ready-to-show', () => desktopPetChatWindow?.show())
@@ -180,6 +188,7 @@ export const createDesktopPet = (mainWindow: BrowserWindow | null, modelInfo?: I
   }
 
   desktopPetWindow = new BrowserWindow(windowConfig)
+  registerPetWindowCsp(desktopPetWindow.webContents)
 
   desktopPetWindow.setVisibleOnAllWorkspaces(true, { makeKey: false } as Electron.VisibleOnAllWorkspacesOptions)
   desktopPetWindow.setAlwaysOnTop(true, 'screen-saver')
@@ -188,16 +197,6 @@ export const createDesktopPet = (mainWindow: BrowserWindow | null, modelInfo?: I
   if (isMac) {
     desktopPetWindow.setWindowButtonVisibility(false)
   }
-
-  const CSP_PET_WINDOW = isDev ? CSP_DEV : CSP_PROD
-  desktopPetWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_PET_WINDOW]
-      }
-    })
-  })
 
   // Keep the window clickable by default so users can interact with the pet.
   // The renderer will request mouse passthrough explicitly when needed.
@@ -316,11 +315,17 @@ export const createDesktopPet = (mainWindow: BrowserWindow | null, modelInfo?: I
   onIpc(IpcChannels.desktopPet.send.cancelChat, handleCancelChat)
 
   const loadPetWindow = async () => {
+    // 初始模型编进 hash query：渲染层 onMounted 直接读取并按 type 加载，
+    // 消除"先闪默认 llny、800ms 后被 push loadModel 顶掉"的观感
+    // （encodeURIComponent 产物为 encodeURI 安全子集，loadFile 内的 encodeURI 不会二次转义）
+    const modelQuery = modelInfo
+      ? `?model=${encodeURIComponent(JSON.stringify(modelInfo))}`
+      : ''
     if (isDev && process.env['ELECTRON_RENDERER_URL']) {
       const baseUrl = process.env['ELECTRON_RENDERER_URL']
       const url = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl
       try {
-        await desktopPetWindow!.loadURL(`${url}/#/desktop-pet`)
+        await desktopPetWindow!.loadURL(`${url}/#/desktop-pet${modelQuery}`)
       } catch (err: unknown) {
         const error = err instanceof Error ? err : new Error(String(err))
         if ('code' in error && (error as { code?: string }).code === 'ERR_ABORTED') {
@@ -331,7 +336,7 @@ export const createDesktopPet = (mainWindow: BrowserWindow | null, modelInfo?: I
       }
     } else {
       const indexPath = join(__dirname, '../renderer/index.html')
-      await desktopPetWindow!.loadFile(indexPath, { hash: '/desktop-pet' })
+      await desktopPetWindow!.loadFile(indexPath, { hash: `/desktop-pet${modelQuery}` })
     }
   }
 

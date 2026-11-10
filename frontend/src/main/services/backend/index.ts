@@ -198,6 +198,10 @@ export const startBackend = async (): Promise<boolean> => {
     LUOMINEST_DATA_DIR: PATHS.backendData,
     // 统一日志：后端 loguru 据此把日志落盘到 userData/Logs/backend.log（打包与 dev 均传）
     LUOMINEST_LOG_DIR: PATHS.logs,
+    // 用户导入皮套目录（Electron 实际落盘处 userData/live2d/）：后端据此读取
+    // imported-models.json 生成 /avatar/manifest 的 imported 条目，
+    // 消除前后端双存储漂移（原读 DATA_DIR/avatar 导致 imported 恒为空）
+    LUOMINEST_AVATAR_IMPORT_DIR: PATHS.live2d,
   }
 
   if (isDev) {

@@ -183,6 +183,11 @@ class Settings(BaseSettings):
     DATA_DIR: str = "./data"
     UPLOAD_DIR: str = "./data/uploads"
     AVATAR_DIR: str = "./data/avatars"
+    # 用户导入皮套目录（Electron 端实际落盘处）。Electron 启动后端时注入
+    # LUOMINEST_AVATAR_IMPORT_DIR = userData/live2d/（与 imported-models.json
+    # 同一目录）；未注入时在 get_settings 中回退 DATA_DIR/avatar
+    # （后端独立运行模式的 imported base，与历史行为一致）
+    AVATAR_IMPORT_DIR: str = ""
     PLUGIN_DIR: str = "./plugins"
     SKILL_DIR: str = "./skills"
 
@@ -289,6 +294,16 @@ def get_settings() -> Settings:
     else:
         s.DATA_DIR = os.path.abspath(s.DATA_DIR)
     os.makedirs(s.DATA_DIR, exist_ok=True)
+
+    # 用户导入皮套目录（与 DATA_DIR 同款 env 优先策略）：Electron 注入绝对路径
+    # （userData/live2d/，与 imported-models.json 同目录），未注入时回退
+    # DATA_DIR/avatar（后端独立运行模式的 imported base，与历史行为一致）
+    env_import_dir = os.environ.get("LUOMINEST_AVATAR_IMPORT_DIR", "").strip()
+    if env_import_dir:
+        s.AVATAR_IMPORT_DIR = os.path.abspath(env_import_dir)
+    else:
+        s.AVATAR_IMPORT_DIR = os.path.abspath(os.path.join(s.DATA_DIR, "avatar"))
+    os.makedirs(s.AVATAR_IMPORT_DIR, exist_ok=True)
 
     # 区分"运行时数据目录由 Electron 注入"与"真正的 PyInstaller 打包模式"：
     # - env_data_dir_set: Electron 启动后端时总会注入 LUOMINEST_DATA_DIR，无论 dev 还是 release

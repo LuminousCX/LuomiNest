@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LuomiNest - LuminousChenXi Distributed AI Companion Platform</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 相对路径引用：打包 file:// 下绝对路径 /favicon.svg 会解析到盘符根导致 404 -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <!-- 主题检测：同步外部脚本，必须在 Vue 应用挂载前执行以避免主题闪烁 -->
     <script src="./theme-init.js"></script>
     <!-- Cubism Core：同步外部脚本，加载完成后 window.Live2DCubismCore 即就绪，

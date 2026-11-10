@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 2026-11-10 · 打包路径诊断修复批（5 真 bug）+ 后端依赖治理与打包瘦身（-65.7MB）
+
+> 背景：三方审计确认发布产物停在 09-14 的 0.8.0（落后 59 提交，含死 thumbnail 旧 manifest、
+> 缺 webp/gif 过滤、CDN Cubism Core 被 CSP 拦截三重历史根因），重跑 build-all.ps1 出 0.8.5 新包即可
+> 消掉大半"打包版挂而 dev 正常"；本批处置重打包后仍存在的 5 个真 bug 与体积六连。
+
+- **Fixed · imported 皮套双存储漂移（P1）**：Electron 写 `userData/live2d/`、后端读
+  `Data/backend/avatar/`，互不知情致后端 `/avatar/manifest` 的 imported 恒空、工坊看不到导入皮套。
+  改为主进程拉起后端时注入 `LUOMINEST_AVATAR_IMPORT_DIR`（指向 PATHS.live2d），后端
+  Settings 增设 `AVATAR_IMPORT_DIR`（env 优先回退原值），avatar_manifest 以 mtime 惰性刷新合并
+  Electron 的 imported-models.json（字段映射：url→path 按 host==type 分新格式/legacy 两支，
+  list_models/get_model 锁内刷新使运行时导入即时可见，无需重启后端）；协议 imported 基准同步
+  改 `getImportedBasePath('live2d')`→`PATHS.live2d` 对齐实际落盘目录；`/avatar/import` 占位路径
+  注释与基准口径一并对齐
+- **Fixed · builtin 皮套 binding 不持久化（P1）**：voice/expression_map 覆盖此前只活在后端进程内存，
+  重启即回默认（打包版"表情错乱"观感来源）；按原注释设计补齐——override 存入
+  imported-manifest.json 扩展字段、加载时回读合并，配套单测验证"set override → 重建实例 → 仍在"
+- **Fixed · pixel/png 模型开桌宠恒回退 llny（P2）**：resolveModelLoadInfo 对非 live2d 返回 null
+  致 openDesktopPet 走 fallback；放行 pixel/png 的 modelInfo 全链路贯通
+  （AvatarView→avatar-control store→IPC→desktop-pet→渲染层按 type 分发
+  live2d/pixel/png 三渲染器，双 canvas v-show 互斥），初始模型编进 loadFile hash 消除
+  800ms 延迟闪默认，未知类型仍回退 llny
+- **Fixed · 导入皮套名含大写必挂（P2）**：standard scheme hostname 被 Chromium 小写化，
+  legacy 分支拿 hostname 当目录名致 `MyModel`→`mymodel/` 404；参照 bg-protocol 同款修法：
+  协议 handler 从原始 URL 提取 host 保留大小写 + `findDirCaseInsensitive` 大小写不敏感兜底
+- **Fixed · 主窗/桌宠 CSP onHeadersReceived 互相覆盖（P2）**：两者均在 default session 注册致
+  后注册者全 session 覆盖（打包版主窗实际吃到桌宠宽 CSP）；新建 csp-registry.ts 单点注册，
+  webContents.id→角色注册表按 sender 分发，主窗/桌宠/聊天小窗三窗口接入；浏览器标签页
+  独立 partition 不受影响，未注册窗口不注入 CSP（比旧行为更严格）
+- **Security · fetchUrl IPC 入口校验（P2）**：url 参数零校验即可被 `webSecurity:false` 的
+  WebContentsView 加载（file:/data: 纵深缺口）；入口加 http/https 白名单，违规明确报错并记日志
+- **Fixed · favicon 绝对路径（P3）**：index.html `href="/favicon.svg"` 打包后解析到盘符根，改 `./`
+- **Changed · live2d extraResources filter 兜底（P3）**：扩展名白名单追加 `**/*.json`，防未来新模型
+  带普通 .json 在打包版被静默过滤（dev 正常打包 404 的经典分叉源）
+- **Removed · 后端依赖治理与打包瘦身（体积六连，-32.3%）**：①`pymupdf>=1.28.2,<2.0` 钉死——
+  无上限声明已被拉到 2.1（连带 onnxruntime 41.7MB+networkx），下一次构建将膨胀 ~120MB，本批拆雷；
+  ②删 pillow（全库 0 引用）、aiohttp（仅 edge-tts 传递依赖）；③python-a2a 移入
+  `[project.optional-dependencies].a2a`（唯一引用 a2a_tool.py 有 ImportError 降级，连带甩掉
+  botocore 22MB/flask/langchain 全家桶）；④hiddenimports 删 openai/anthropic/redis/asyncpg/
+  pgvector/postgresql 方言（app 0 引用的"未来分布式"占位）；⑤excludes 补
+  python_a2a/onnxruntime/networkx/pip/coverage 等（wheel 因 PyInstaller vendored-alias 钩子不可排，
+  已留注释）；⑥datas plugins/skills 改 `_collect_tree()` 过滤 data/__pycache__/.git/*.pyc
+  （顺带修隐私：cxp-pdf-reader 用户上传件 ~20MB 不再进发布包）；⑦upx_exclude 补
+  vcruntime/msvcp/libcrypto/libssl 等防杀软误报。实测 dist 213,640,250 → 144,732,741 字节
+  （净减 65.7MB）；产物抽查 `_internal` 零残留、avatar-manifest 在位、hidden import 缺失 0 条
+- 验证：vue-tsc web+node 双配置 0 错误；`py_compile` 三文件通过；pytest 21 passed（avatar 定点）+
+  3 passed（attachment/pdf 定点，pymupdf 降级无回归）；新建 `tests/unit/test_avatar_manifest.py`
+  11 用例；`fitz` 降级至 1.28.2 确认；改动的 JSON `json.load` 可解析
+- 附注：`frontend/resources/backend/` 旧 exe 由 build-all.ps1 统一刷新（本批未触碰），
+  发布前务必全链路重跑出 0.8.5 包；pymupdf4llm/pymupdf-layout 已随拆雷从 venv 卸载
+
 ### 2026-11-05 · 审计修复批（ebd060b）+ 桌宠聊天窗令牌化与去 emoji（11-03 审计 §二 P1/§六/§九-1/10/11 前半）
 
 - **Added · `/auth/change-password` 改密端点（P1-8，ebd060b）**：需登录态，旧密码校验（async）+

@@ -422,8 +422,15 @@ export const useDesktopPetLive2D = (canvasRef: Ref<HTMLCanvasElement | null>) =>
     focusTrackerCleanup = tracker.cleanup
   }
 
-  const setupCanvasDrag = (): void => {
-    if (!canvasRef.value) return
+  /**
+   * 注册 canvas 拖拽（IPC 移动窗口）。
+   * @param targetCanvas 目标 canvas（缺省用 Live2D canvas）。桌宠窗口非 Live2D
+   * 渲染器（pixel/png）共用独立 canvas 时传入该 canvas 复用同一套拖拽逻辑；
+   * window 级 mousemove/mouseup 监听只在首次注册，避免多 canvas 重复监听。
+   */
+  const setupCanvasDrag = (targetCanvas?: Ref<HTMLCanvasElement | null>): void => {
+    const canvas = targetCanvas ?? canvasRef
+    if (!canvas.value) return
     let lastDragSend = 0
 
     const onMouseDown = (e: MouseEvent) => {
@@ -451,12 +458,15 @@ export const useDesktopPetLive2D = (canvasRef: Ref<HTMLCanvasElement | null>) =>
     }
 
     canvasMouseDownHandler = onMouseDown
-    windowMouseMoveHandler = onMouseMove
-    windowMouseUpHandler = onMouseUp
+    if (!windowMouseMoveHandler) {
+      // window 级监听只注册一次（重复调用时换 canvas 不重复挂 window 监听）
+      windowMouseMoveHandler = onMouseMove
+      windowMouseUpHandler = onMouseUp
+      window.addEventListener('mousemove', onMouseMove)
+      window.addEventListener('mouseup', onMouseUp)
+    }
 
-    canvasRef.value.addEventListener('mousedown', onMouseDown)
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
+    canvas.value.addEventListener('mousedown', onMouseDown)
   }
 
   const setCoreParam = (paramId: string, value: number): void => {

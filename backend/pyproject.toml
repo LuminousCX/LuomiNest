@@ -18,7 +18,7 @@ dependencies = [
     "aiofiles>=25.1.0",
     "aiosqlite>=0.22.1",
     "httpx>=0.28.1",
-    "aiohttp>=3.14.3",
+    # aiohttp 已移除：全库 0 处直接 import，仅作为 edge-tts 的传递依赖自动带入
     # W6-3 内嵌 MQTT broker；amqtt 0.12 钉死 websockets==15.0.1，故 websockets 下限从 16.1.1 放宽
     "websockets>=15.0.1",
     "paho-mqtt>=2.1.0",
@@ -32,25 +32,27 @@ dependencies = [
     # passlib 1.7.4（已停更）与 bcrypt 5.x 不兼容：hash() 直接抛 ValueError，鉴权全挂，故钉在 4.x
     "bcrypt>=4.1.0,<5.0.0",
     "python-magic>=0.4.27",
-    "pillow>=12.3.0",
+    # pillow 已移除：app/plugins/skills 全域 0 处 import，属死依赖（2026-11 依赖治理）
     "loguru>=0.7.3",
     "tenacity>=9.1.4",
     "tzdata>=2026.3",
-    "pymupdf>=1.28.2",
+    # pymupdf 2.x 会连带拖入 onnxruntime(~40MB)+networkx，打包 dist 膨胀约 120MB，钉死 1.x
+    "pymupdf>=1.28.2,<2.0",
     "python-docx>=1.2.0",
     "edge-tts>=7.2.8",
     "mcp>=2.1.1",
     "apscheduler>=3.11.3",
-    "python-a2a>=0.5.10",
     "slowapi>=0.1.10",
 ]
 
 [project.optional-dependencies]
-extras = [
-    "asyncpg>=0.31.0",
-    "redis[hiredis]>=8.1.0",
-    "pgvector>=0.5.0",
+# A2A 远程 Agent 调用（可选）：app/core/agents/cluster/a2a_tool.py 已内置 ImportError
+# 降级分支，未安装时返回友好错误；需要时执行 pip install -e ".[a2a]"
+a2a = [
+    "python-a2a>=0.5.10",
 ]
+# 分布式 extras（asyncpg / redis[hiredis] / pgvector）已于 2026-11 依赖治理移除：
+# app 代码对三者 import 次数为 0，属"未来分布式"占位；真做分布式时在此加回
 dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",

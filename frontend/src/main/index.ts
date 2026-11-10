@@ -12,6 +12,7 @@ import { registerIpcHandlers, setMainWindow } from './services/ipc-handlers'
 import { createDesktopPet, getDesktopPetWindow, registerDesktopPetIpc } from './services/desktop-pet'
 import { registerAvatarProtocol, verifyAvatarResources, registerAvatarIpc } from './services/avatar-protocol'
 import { registerBackgroundProtocol } from './services/bg-protocol'
+import { registerWindowCsp } from './services/csp-registry'
 import { registerCollaboratorAvatarIpc, updateCollaboratorAvatars } from './services/collaborator-avatars'
 import { initCloudAuth } from './services/cloud'
 import { createLuomiNestLogger } from './services/luomi-logger'
@@ -212,14 +213,8 @@ const createWindow = (): void => {
 
   const CSP_POLICY = isDev ? CSP_DEV : CSP_PROD
 
-  mainWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_POLICY]
-      }
-    })
-  })
+  // CSP 经统一注册点分发（修复与桌宠 onHeadersReceived 互相覆盖的问题）
+  registerWindowCsp(mainWindow.webContents, CSP_POLICY)
 
   if (isDev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])

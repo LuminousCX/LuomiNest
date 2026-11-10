@@ -6,7 +6,12 @@
 - manifest 是模型清单的唯一权威来源，前后端共享同一份数据
 - builtin manifest 静态文件位于 backend/app/data/avatar-manifest.json
 - imported 模型元数据持久化到 userData（由前端 Electron 管理）
-  后端通过 API 接收前端上报的 imported 元数据，聚合后返回完整 manifest
+  Electron 导入只走 IPC（写 LUOMINEST_AVATAR_IMPORT_DIR/<模型名>/ +
+  imported-models.json，字段结构见 frontend 的 ImportedModelRecord），
+  后端兼容读取该文件生成 imported 条目（见 _load_electron_imported）；
+  原 imported-manifest.json 逻辑保留兼容（POST /avatar/import 等场景）
+- builtin 的 binding override 持久化到 imported-manifest.json 的
+  binding_overrides 扩展字段（重启后回读合并，见 _load_imported/_persist_imported）
 - 不修改 avatar_manager.py 中的 EmotionStreamParser / SUPPORTED_EMOTION_IDS
   / strip_emotion_tags，仅通过 get_avatar_binding() 委托读 manifest
 """
@@ -41,6 +46,57 @@ _BUILTIN_MANIFEST_PATH = Path(__file__).resolve().parent.parent / "data" / "avat
 # - 打包态：userData/Data/backend/avatar/imported-manifest.json
 # 注意：禁止使用 Path(__file__) 推导，打包后会落到只读的 _internal/ 目录导致写入失败
 _IMPORTED_MANIFEST_PATH = Path(settings.DATA_DIR) / "avatar" / "imported-manifest.json"
+# 用户导入皮套目录（Electron 注入 env LUOMINEST_AVATAR_IMPORT_DIR，
+# 即 userData/live2d/；未注入时 get_settings 回退 DATA_DIR/avatar）
+_IMPORT_DIR = Path(settings.AVATAR_IMPORT_DIR)
+# Electron 主进程维护的导入皮套记录（desktop-pet.ts::saveImportedModels 写入）
+_ELECTRON_IMPORTED_MODELS_PATH = _IMPORT_DIR / "imported-models.json"
+
+# imported-manifest.json 中的扩展字段键：builtin binding override 持久化
+_BINDING_OVERRIDES_KEY = "binding_overrides"
+
+
+def _electron_record_to_manifest(rec: dict[str, Any]) -> AvatarManifestModel:
+    """Electron ImportedModelRecord → manifest imported 条目字段映射。
+
+    record 结构见 frontend/src/main/services/desktop-pet.ts::ImportedModelRecord：
+    { id, name, url, scale, type, tags }，url 形如 luominest-avatar://{host}/{file}。
+    path 约定与渲染层 manifestPathToAvatarUrl 及 avatar-protocol 的
+    imported → builtin 搜索顺序保持一致（协议 URL 可直接命中磁盘文件）：
+    - host 与 type 相同（新格式标准路径，如 png/{model}/{file}）→ path = {host}/{file}
+    - 否则（live2d 导入的 legacy 格式，模型名在 host 位）→ path = {type}/{host}/{file}
+      例：url=luominest-avatar://MyModel/MyModel.model3.json, type=live2d
+          → path=live2d/MyModel/MyModel.model3.json
+          → 渲染层转 luominest-avatar://MyModel/MyModel.model3.json
+          → 协议在 imported base（userData/live2d）命中 <模型名>/<文件>
+    scale 不入 manifest：前端对 imported 模型按 name 关联 IPC 导入列表取
+    URL/scale（AvatarView::resolveModelLoadInfo 历史行为），保持不变。
+    type 由 pydantic Literal 校验，非法类型抛 ValidationError 由调用方跳过。
+    """
+    url = str(rec.get("url") or "").strip()
+    body = url
+    for prefix in ("luominest-avatar://", "luominest-avatar:"):
+        if body.startswith(prefix):
+            body = body[len(prefix):]
+            break
+    body = body.strip("/")
+    model_type = str(rec.get("type") or "").strip()
+    name = str(rec.get("name") or "").strip()
+    if body and "/" in body:
+        host, _file = body.split("/", 1)
+        path = body if host == model_type else f"{model_type}/{body}"
+    else:
+        path = body or f"{model_type}/{name}/"
+    return AvatarManifestModel(
+        id=str(rec.get("id") or f"imported-{model_type}-{name}"),
+        name=name,
+        type=model_type,
+        version="1.0",
+        source="imported",
+        path=path,
+        thumbnail=None,
+        tags=[str(t) for t in (rec.get("tags") or []) if str(t)],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -58,9 +114,13 @@ class AvatarManifestManager:
         self,
         builtin_path: Path = _BUILTIN_MANIFEST_PATH,
         imported_path: Path = _IMPORTED_MANIFEST_PATH,
+        electron_imported_path: Path = _ELECTRON_IMPORTED_MODELS_PATH,
     ) -> None:
         self._builtin_path = builtin_path
         self._imported_path = imported_path
+        self._electron_imported_path = electron_imported_path
+        # Electron imported-models.json 的 mtime（运行时导入/删除的惰性刷新基准）
+        self._electron_mtime: float | None = None
         self._lock = asyncio.Lock()
         self._builtin_manifest: AvatarManifest = AvatarManifest(models=[])
         self._imported_manifest: AvatarManifest = AvatarManifest(models=[])
@@ -75,13 +135,63 @@ class AvatarManifestManager:
         """加载 builtin + imported manifest。在 lifespan 中调用。"""
         async with self._lock:
             self._builtin_manifest = self._load_builtin()
+            # override 随磁盘状态重建（_load_imported 回读扩展字段合并）
+            self._binding_overrides = {}
             self._imported_manifest = self._load_imported()
+            self._merge_electron_imported()
+            self._electron_mtime = self._stat_electron_mtime()
             self._initialized = True
             logger.info(
                 f"[AvatarManifest] Initialized: "
                 f"{len(self._builtin_manifest.models)} builtin + "
                 f"{len(self._imported_manifest.models)} imported models"
             )
+
+    # ------------------------------------------------------------------
+    # Electron imported-models.json 合并（含运行时惰性刷新）
+    # ------------------------------------------------------------------
+
+    def _stat_electron_mtime(self) -> float | None:
+        try:
+            return self._electron_imported_path.stat().st_mtime
+        except OSError:
+            return None
+
+    def _merge_electron_imported(self, base: AvatarManifest | None = None) -> None:
+        """以 imported-manifest.json 内容为底合并 Electron imported 条目。
+
+        Electron 端导入的皮套以 imported-models.json 为准（Electron 导入只走
+        IPC，从不调 POST /avatar/import，原 imported-manifest.json 因此恒为空）；
+        按 name 去重，Electron 条目优先于旧 manifest 条目。
+        """
+        if base is None:
+            base = self._imported_manifest
+        electron_manifest = self._load_electron_imported()
+        if electron_manifest.models:
+            electron_names = {m.name for m in electron_manifest.models}
+            legacy_models = [m for m in base.models if m.name not in electron_names]
+            self._imported_manifest = AvatarManifest(
+                models=electron_manifest.models + legacy_models
+            )
+        else:
+            self._imported_manifest = base
+
+    def _maybe_reload_electron_imported(self) -> None:
+        """按 mtime 惰性重读 Electron imported-models.json。
+
+        Electron 运行时导入/删除皮套不经 HTTP 上报，工坊导入后 fetchManifest()
+        走 list_models/get_model 时在此感知文件变化并重建 imported manifest
+        （imported-manifest.json 以磁盘为准重读，binding override 扩展字段一并恢复）。
+        必须持有 self._lock 调用。
+        """
+        mtime = self._stat_electron_mtime()
+        if mtime == self._electron_mtime:
+            return
+        self._electron_mtime = mtime
+        # override 随磁盘状态重建（_load_imported 回读扩展字段合并）
+        self._binding_overrides = {}
+        base = self._load_imported()
+        self._merge_electron_imported(base)
 
     def _load_builtin(self) -> AvatarManifest:
         if not self._builtin_path.exists():
@@ -99,17 +209,61 @@ class AvatarManifestManager:
             return AvatarManifest(models=[])
         try:
             raw = json.loads(self._imported_path.read_text(encoding="utf-8"))
+            # 回读 builtin binding override 扩展字段（update_binding 持久化的部分，
+            # 否则重启即回默认 binding——"表情错乱"的历史根因）
+            overrides_raw = raw.get(_BINDING_OVERRIDES_KEY)
+            if isinstance(overrides_raw, dict):
+                for model_id, binding_raw in overrides_raw.items():
+                    try:
+                        self._binding_overrides[str(model_id)] = AvatarBinding.model_validate(binding_raw)
+                    except Exception as e:
+                        logger.warning(f"[AvatarManifest] Skip invalid binding override {model_id}: {e}")
             return AvatarManifest.model_validate(raw)
         except Exception as e:
             logger.warning(f"[AvatarManifest] Failed to load imported manifest: {e}")
             return AvatarManifest(models=[])
 
+    def _load_electron_imported(self) -> AvatarManifest:
+        """兼容读取 Electron 端 userData/live2d/imported-models.json。
+
+        Electron 导入皮套只走 IPC（主进程写 <imported base>/<模型名>/ 并登记
+        imported-models.json），该文件是用户导入皮套的单一事实来源。
+        单条记录解析失败只跳过该条，不影响其余条目。
+        """
+        if not self._electron_imported_path.exists():
+            return AvatarManifest(models=[])
+        try:
+            raw = json.loads(self._electron_imported_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            logger.warning(f"[AvatarManifest] Failed to load Electron imported models: {e}")
+            return AvatarManifest(models=[])
+        if not isinstance(raw, list):
+            logger.warning("[AvatarManifest] Electron imported models is not a list, skipped")
+            return AvatarManifest(models=[])
+        models: list[AvatarManifestModel] = []
+        for rec in raw:
+            if not isinstance(rec, dict):
+                continue
+            try:
+                models.append(_electron_record_to_manifest(rec))
+            except Exception as e:
+                logger.warning(f"[AvatarManifest] Skip invalid Electron imported record: {e}")
+        return AvatarManifest(models=models)
+
     def _persist_imported(self) -> None:
-        """持久化 imported manifest 到磁盘。"""
+        """持久化 imported manifest 到磁盘（含 binding_overrides 扩展字段）。"""
         try:
             self._imported_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = self._imported_manifest.model_dump()
+            # builtin binding override 一并持久化（update_binding 的既定设计，
+            # _load_imported 回读合并到 _binding_overrides）
+            if self._binding_overrides:
+                payload[_BINDING_OVERRIDES_KEY] = {
+                    model_id: binding.model_dump()
+                    for model_id, binding in self._binding_overrides.items()
+                }
             self._imported_path.write_text(
-                self._imported_manifest.model_dump_json(indent=2),
+                json.dumps(payload, indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
         except Exception as e:
@@ -128,6 +282,7 @@ class AvatarManifestManager:
         if not self._initialized:
             await self.init()
         async with self._lock:
+            self._maybe_reload_electron_imported()
             models: list[AvatarManifestModel] = []
             for m in list(self._builtin_manifest.models) + list(self._imported_manifest.models):
                 if type_filter and m.type != type_filter:
@@ -144,6 +299,7 @@ class AvatarManifestManager:
         if not self._initialized:
             await self.init()
         async with self._lock:
+            self._maybe_reload_electron_imported()
             for m in list(self._builtin_manifest.models) + list(self._imported_manifest.models):
                 if m.id == model_id:
                     if m.id in self._binding_overrides:

@@ -154,7 +154,8 @@ async def import_model(
 
     实际文件落盘由前端 Electron 处理（通过 luominest-avatar:// 协议提供），
     后端只接收元数据并登记到 imported-manifest.json。
-    此端点接收 multipart 上传，落盘到 userData/avatar/{type}/ 并追加 manifest 条目。
+    此端点接收 multipart 上传，落盘到 imported base（settings.AVATAR_IMPORT_DIR，
+    Electron 注入 LUOMINEST_AVATAR_IMPORT_DIR 时即 userData/live2d/）并追加条目。
 
     注意：Electron 桌面端通常通过 IPC 直接管理文件，不走 HTTP；此端点主要为
     Web 模式（未来）和后端独立运行场景提供。
@@ -181,7 +182,9 @@ async def import_model(
             type=type,
             version="1.0",
             source="imported",
-            path=f"{type}/{safe_name}/",  # 占位路径，前端 IPC 上报后修正
+            # 占位路径：相对 imported base（settings.AVATAR_IMPORT_DIR，
+            # 与 avatar_manifest 的 Electron 导入条目同一基准），前端 IPC 上报后修正
+            path=f"{type}/{safe_name}/",
             thumbnail=None,
             tags=tag_list,
             capabilities={},  # 由前端扫描后上报

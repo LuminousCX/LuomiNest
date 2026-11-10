@@ -166,8 +166,20 @@ function manifestPathToAvatarUrl(path: string): string {
   return path
 }
 
-/** 解析 manifest 模型为可加载的 {url, scale}（仅 Live2D 需要，Pixel/VRM 由各自 Stage 内部加载） */
+/** 解析 manifest 模型为可加载的 {url, scale}
+ *
+ * pixel / png 也返回非 null（桌宠链路需要带 type 的 modelInfo 贯通到
+ * DesktopPetView 按 type 分发渲染器；url 为协议 URL，pixel 渲染器不消费但保持形式一致）。
+ * VRM 等其余类型无桌宠渲染器，仍返回 null（openDesktopPet 走主进程回退 llny）。
+ */
 function resolveModelLoadInfo(model: AvatarManifestModel): { url: string; scale: number } | null {
+  if (model.type === 'pixel' || model.type === 'png') {
+    return {
+      url: manifestPathToAvatarUrl(model.path),
+      scale: LUOMINEST_DEFAULT_MODEL_SCALE,
+    }
+  }
+
   if (model.type !== 'live2d') {
     return null
   }

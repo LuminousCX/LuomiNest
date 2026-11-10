@@ -309,8 +309,16 @@ export function registerIpcHandlers(mainWindow: BrowserWindow | null): void {
   handleIpc(IpcChannels.browser.invoke.fetchUrl, async (event: IpcMainInvokeEvent, url: string) => {
     if (!assertTrustedSender(event)) return
     if (typeof url !== 'string' || !url.trim()) return
+    // IPC 入口白名单：仅放行 http/https。该 URL 会被 fetchUrl 用
+    // webSecurity:false、sandbox:false 的 WebContentsView 加载，
+    // file:// 等任意 scheme 可借道读取本地文件，必须在入口拦截
+    const trimmed = url.trim()
+    if (!/^https?:\/\//i.test(trimmed)) {
+      logger.error(`fetchUrl rejected non-http(s) URL: ${trimmed.slice(0, 100)}`)
+      throw new Error('仅支持 http:// 与 https:// 开头的 URL')
+    }
     const { fetchUrl } = await import('./browser')
-    return await fetchUrl(url, getMainWindow())
+    return await fetchUrl(trimmed, getMainWindow())
   })
 
   handleIpc(IpcChannels.browser.invoke.automation, async (event: IpcMainInvokeEvent, action: string, args: Record<string, any>) => {

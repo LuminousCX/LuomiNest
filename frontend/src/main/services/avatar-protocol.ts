@@ -58,15 +58,31 @@ const getBuiltinBasePath = (type: ModelTypePrefix): string => {
     : join(process.resourcesPath, type)
 }
 
-// 各模型类型的 imported 基础路径（userData/avatar/{type}/）
+// 各模型类型的 imported 基础路径。live2d 的用户导入模型实际落盘在
+// userData/live2d/（与 imported-models.json、LUOMINEST_AVATAR_IMPORT_DIR 同一目录），
+// 其余类型保持 userData/avatar/{type}/ 约定
 const getImportedBasePath = (type: ModelTypePrefix): string => {
-  return join(PATHS.avatar, type)
+  return type === 'live2d' ? PATHS.live2d : join(PATHS.avatar, type)
 }
 
 const isPathSafe = (baseDir: string, targetPath: string): boolean => {
   const resolved = resolve(baseDir, targetPath)
   const resolvedBase = resolve(baseDir) + sep
   return resolved.startsWith(resolvedBase)
+}
+
+// 在 base 下按大小写不敏感匹配目录名（文件系统目录保留原始大小写，
+// 而 URL host 可能被解析器改写），返回真实目录名；找不到返回 null
+const findDirCaseInsensitive = (base: string, dirName: string): string | null => {
+  try {
+    const entries = readdirSync(base, { withFileTypes: true })
+    const hit = entries.find(
+      e => e.isDirectory() && e.name.toLowerCase() === dirName.toLowerCase()
+    )
+    return hit ? hit.name : null
+  } catch {
+    return null
+  }
 }
 
 const resolveModelFile = (hostname: string, relativePath: string): string | null => {
@@ -113,18 +129,23 @@ const resolveModelFile = (hostname: string, relativePath: string): string | null
   // 旧格式回退：hostname 是 Live2D 模型名（如 llny / hiyori）
   // 例如：luominest-avatar://llny/llny.model3.json
   // 保留原逻辑以确保现有 Live2D 模型 URL 完全不受影响
-  const searchPaths: { label: string; base: string; sub: string }[] = [
-    { label: 'imported', base: PATHS.live2d, sub: join(hostname, decodedPath) },
-    { label: 'builtin', base: builtinBasePath, sub: join(hostname, decodedPath) }
+  // 大小写：standard scheme 的 hostname 会被 Chromium 小写化（导入 MyModel
+  // 后按小写目录找不到文件），除协议层用原始 URL 提取 host 外，这里再按
+  // 文件系统大小写不敏感匹配目录兜底（与 bg-protocol.ts 同款思路）
+  const searchPaths: { label: string; base: string }[] = [
+    { label: 'imported', base: PATHS.live2d },
+    { label: 'builtin', base: builtinBasePath }
   ]
 
   for (const sp of searchPaths) {
     try {
-      if (!isPathSafe(sp.base, sp.sub)) {
-        logger.warn(`Path traversal blocked: ${sp.label}:${sp.sub}`)
+      const realDir = findDirCaseInsensitive(sp.base, hostname) ?? hostname
+      const sub = join(realDir, decodedPath)
+      if (!isPathSafe(sp.base, sub)) {
+        logger.warn(`Path traversal blocked: ${sp.label}:${sub}`)
         continue
       }
-      const filePath = resolve(sp.base, sp.sub)
+      const filePath = resolve(sp.base, sub)
       if (existsSync(filePath) && statSync(filePath).isFile()) return filePath
     } catch {
       continue
@@ -132,7 +153,7 @@ const resolveModelFile = (hostname: string, relativePath: string): string | null
   }
 
   logger.warn(`Resource not found: ${hostname}/${relativePath}`)
-  logger.warn(`  Searched: ${searchPaths.map(s => s.label + ':' + resolve(s.base, s.sub)).join(' | ')}`)
+  logger.warn(`  Searched: ${searchPaths.map(s => s.label + ':' + resolve(s.base, join(hostname, decodedPath))).join(' | ')}`)
   return null
 }
 
@@ -154,7 +175,16 @@ export function registerAvatarProtocol(): void {
   protocol.handle('luominest-avatar', (request) => {
     try {
       const url = new URL(request.url)
-      const hostname = url.hostname
+      // standard scheme 的 hostname 会被 Chromium 小写化（导入 MyModel 后 URL
+      // 会命中 mymodel/ 导致 404），改从原始 URL 提取第一段保留大小写，
+      // 提取失败时回退 url.hostname（与旧行为一致）
+      const rawHost = request.url.slice('luominest-avatar://'.length).split('/')[0]
+      let hostname = url.hostname
+      try {
+        hostname = decodeURIComponent(rawHost) || url.hostname
+      } catch {
+        hostname = url.hostname
+      }
       const relativePath = url.pathname.replace(/^\/+/, '')
 
       if (!hostname || !relativePath) {
