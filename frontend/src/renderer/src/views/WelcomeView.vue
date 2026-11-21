@@ -6,7 +6,7 @@
  * 流程（2026 重编排）：
  *   0. StepAgreement — 用户协议/隐私政策同意门禁（不可跳过，全局跳过按钮在此步隐藏）
  *   1. StepLanguage  — 语言选择
- *   2. StepLogin     — 辰汐通行证 / 本地账号 / 跳过（可稍后在设置补登）
+ *   2. StepLogin     — 辰汐通行证 / 跳过（可稍后在设置补登；本地账号分支已随 2026-11-15 登录审计撤除批移除）
  *   3. StepTour      — 新手指引功能亮点
  *   4. StepReady     — 准备就绪
  * 状态与逻辑由 useWelcomeWizard composable 管理，
@@ -30,14 +30,6 @@ const {
   agreementReady,
   agreeAndNext,
   markTutorialDone,
-  accountSubmitting,
-  accountError,
-  hasAccount,
-  currentUser,
-  accountForm,
-  accountFormValid,
-  registerAndNext,
-  loginAndNext,
   nextStep,
   prevStep,
   startApp,
@@ -98,14 +90,6 @@ const jumpTo = (idx: number): void => {
         <StepLogin
           v-else-if="currentStep === 2"
           key="step-2"
-          :has-account="hasAccount"
-          :current-user="currentUser"
-          :account-form="accountForm"
-          :account-form-valid="accountFormValid"
-          :account-submitting="accountSubmitting"
-          :account-error="accountError"
-          @register="registerAndNext"
-          @login="loginAndNext"
           @next="nextStep"
           @prev="prevStep"
         />

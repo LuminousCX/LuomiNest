@@ -43,7 +43,9 @@ const settingGroups = computed<SettingGroup[]>(() => [
     items: [
       { label: t('settings.mainAgent'), desc: t('settings.mainAgentDesc'), route: '/settings/main-agent' },
       { label: t('settings.aiModel'), desc: t('settings.aiModelDesc'), route: '/settings/ai-model' },
-      { label: t('settings.auth'), desc: t('settings.authDesc'), route: '/settings/auth' },
+      // 2026-11-15 站长拍板：原"登录 / 注册"本地账号降维为"个人档案"（纯本地、无登录语义，
+      // 让 AI 认识你）；云生态身份统一为"通行证登录"单入口，本地功能永不强制登录
+      { label: t('settings.profile'), desc: t('settings.profileDesc'), route: '/settings/profile' },
       { label: t('settings.cloud'), desc: t('settings.cloudDesc'), route: '/settings/cloud' },
       { label: t('settings.privacy'), desc: t('settings.privacyDesc'), route: '/settings/privacy' }
     ]

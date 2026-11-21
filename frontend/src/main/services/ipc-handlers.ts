@@ -7,6 +7,7 @@ import { tabManager, luomiAutomationExecutor, READ_ONLY_AUTOMATION_ACTIONS } fro
 import { getLumiAuthToken } from './backend/auth-token'
 import { subscribeBackendStage } from './backend'
 import { cloudAuth, renewCloudTokensNow } from './cloud'
+import { cloudSeat } from './cloud/seat-client'
 import { cloudGroups } from './cloud/cloud-groups'
 import { cloudPrefsSync } from './cloud/prefs-sync'
 import { loadCloudTokens } from './cloud/token-store'
@@ -14,7 +15,7 @@ import { createLuomiNestLogger } from './luomi-logger'
 import { logHub } from './log-hub'
 import { handleIpc } from './typed-ipc'
 import { IpcChannels } from '@shared/ipc-types'
-import type { TTSConfig, STTConfig, ThemeConfig, CloudRoutingMode, OnboardingConfig, LogQueryParams, LogUploadResult, NotificationPrefs } from '@shared/ipc-types'
+import type { TTSConfig, STTConfig, ThemeConfig, CloudRoutingMode, CloudSeatTier, OnboardingConfig, UserProfileConfig, LogQueryParams, LogUploadResult, NotificationPrefs } from '@shared/ipc-types'
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -114,6 +115,22 @@ export function registerIpcHandlers(mainWindow: BrowserWindow | null): void {
     configStore.setOnboarding(safe)
     // 引导同意记录属于云同步的显示偏好白名单，变更后触发节流上传
     cloudPrefsSync.notifyLocalPrefChange()
+  })
+
+  handleIpc(IpcChannels.app.invoke.getProfile, (event: IpcMainInvokeEvent) => {
+    if (!assertTrustedSender(event)) return undefined
+    return configStore.getProfile()
+  })
+
+  handleIpc(IpcChannels.app.invoke.setProfile, (event: IpcMainInvokeEvent, updates: Partial<UserProfileConfig>) => {
+    if (!assertTrustedSender(event)) return
+    if (!updates || typeof updates !== 'object') return
+    // 个人档案为纯本地数据（不进显示偏好云同步白名单，不触发 prefs-sync 上传）
+    const safe: Partial<UserProfileConfig> = {}
+    if (typeof updates.nickname === 'string') safe.nickname = updates.nickname.slice(0, 60)
+    if (typeof updates.aiCallName === 'string') safe.aiCallName = updates.aiCallName.slice(0, 60)
+    if (typeof updates.aboutMe === 'string') safe.aboutMe = updates.aboutMe.slice(0, 2000)
+    configStore.setProfile(safe)
   })
 
   handleIpc(IpcChannels.auth.invoke.getToken, (event: IpcMainInvokeEvent) => {
@@ -533,6 +550,25 @@ export function registerIpcHandlers(mainWindow: BrowserWindow | null): void {
       return cloudAuth.markNotificationsRead(safe)
     },
   )
+
+  /* ── 云电脑席位（批2契约用户面；未登录一律 logged_out，由 UI 引导通行证登录） ── */
+
+  handleIpc(IpcChannels.cloudSeat.invoke.open, async (event: IpcMainInvokeEvent, tier: unknown) => {
+    if (!assertTrustedSender(event)) return { ok: false, error: 'untrusted' as const }
+    const safeTier: CloudSeatTier = tier === 'M' || tier === 'L' ? tier : 'S'
+    return cloudSeat.openSeat(safeTier)
+  })
+
+  handleIpc(IpcChannels.cloudSeat.invoke.status, async (event: IpcMainInvokeEvent) => {
+    if (!assertTrustedSender(event)) return { phase: 'idle' as const }
+    const status = await cloudSeat.getSeatStatus()
+    return { ...status, mock: cloudSeat.isSeatMockMode() }
+  })
+
+  handleIpc(IpcChannels.cloudSeat.invoke.release, async (event: IpcMainInvokeEvent) => {
+    if (!assertTrustedSender(event)) return { ok: false, error: 'untrusted' as const }
+    return cloudSeat.releaseSeat()
+  })
 
   /* ── 云端群聊（cloud-groups；服务端未上线时各通道返回结构化错误，界面降级空态） ── */
 

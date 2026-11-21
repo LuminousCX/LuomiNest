@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 2026-11-15 · 登录档案纠正批（本地账号降维个人档案 + 计时口径 20min/1h）
+
+> 背景：审计撤除批实施途中站长纠正定位——"本地账号"不是登录概念，是**让 AI 认识你的纯本地个人画像**
+> （无注册/密码/凭据）；云端通行证才是生态对接的唯一登录入口。本批把"删掉的本地账号"以
+> **个人档案**形态重建，同时落站长 11-15 晨新计时口径。
+
+- **Added · 个人档案（profile）全链路**：config 新增 `profile` 段（nickname/aiCallName/aboutMe/updatedAt，
+  纯本地、**不进显示偏好云同步白名单**）；IPC `app.getProfile/setProfile`（trusted sender + 字段清洗截断）；
+  欢迎向导步骤 2 恢复三选一：**通行证 / 个人档案 / 跳过**（预填已有档案）；设置页新分区
+  "个人档案"（`/settings/profile`，替代原"登录 / 注册"位次）
+- **Removed · 本地 JWT 登录语义（审计撤除批）**：删除 `LoginView.vue`、`SettingsLoginSection.vue`、
+  `/login` 路由与守卫死分支（兜底改"阻断导航"——静态 token 由主进程首启生成恒在）、
+  向导本地注册/登录表单与 `/auth/me` 身份检测（曾静默清除用户 JWT）、设置页"登录 / 注册"入口；
+  后端 `/auth/*` 端点保留（AUTH_MODE=jwt 供未来无头部署，桌面 UI 不再触达）
+- **Changed · 席位计时口径（站长 11-15 晨）**：单次会话默认 **20 分钟**、硬顶 **1 小时**到点自动释放
+  （替代"预扣 1h/单次≤3h"）；seat-client 申请默认值与 mock 时间线同步，i18n 费率文案三语更新
+- **Fixed · pnpm 全局命令失效**：`.npmrc` prefix 指向 `C:\Users\lumin\npm-global` 但该目录不在用户 PATH
+  （PATH 仍为旧 `AppData\Roaming\npm`）；注册表 User PATH 追加 npm-global（幂等脚本+回读验证），
+  新开终端即可用 pnpm
+- 计划书升版 **v1.2**（`文档/规划/`）：档案纠正/计时口径/**旗舰场景立项**（文档→AI 代码→席位运行→
+  图表回流，P1.5）/席位 pip 走 master Nexus 缓存（D7）/容器托管包周包月到期清空（D8）/四形态解冻 P2
+
+### 2026-11-15 · 云电脑席位骨架批（入口三态 + seat-client + 登出注入 P0 修复）
+
+> 背景：《20261115-云电脑×粉丝轻算力平台融合实施计划书》（`文档/规划/`，v1.1）——输入框左下角
+> 「云电脑」入口（对标豆包云端执行环境定位），登录主站通行证后排队使用 K3S 云端席位；
+> 本批=架构骨架（mock 全流程），真实 broker（主站批2 Java）上线前不出网。
+
+- **Fixed · 登出后云端令牌注入 422（P0，审计报告 #1）**：`PUT /cloud/token` 原 `accessToken`
+  `min_length=1`，登出后 main 侧 `loadCloudTokens()` 为 null 发空串必 422，后端残留旧令牌与
+  `routingMode`（"已登出仍打云端"半开态，`CloudTokenStore.clear()` 全仓零调用）。改为空串=
+  显式清空语义（clear+返回 configured=false），登录态与后端注入态收敛一致；新增
+  `test_put_token_empty_access_token_clears_store` 钉住（test_cloud_routing 44 passed）
+- **Fixed · 续期网络抖动误登出（审计 #7）**：`renewTokens` 原对任何异常一律 `signOutLocally`
+  （网络瞬断=静默登出）；改为仅 OAuth 服务端明确拒绝（`CloudAuthError`，如 invalid_grant）
+  才登出，网络类失败保留登录态 60s 后重试
+- **Added · 云电脑席位骨架（计划书 T1~T6）**：main 进程 `cloud/seat-client.ts`（批2契约用户面
+  `/api/fan/seat/*` 类型+宽容解析+mock 模式：默认本地模拟"排队→上机→在席"时间线零出网，
+  `LUOMINEST_SEAT_REAL=1` 切真实通道）；IPC `cloudSeat:{open,status,release}` 三通道
+  （ipc-types/preload/ipc-handlers 全链路，`status` 附 `mock` 标记）；renderer
+  `stores/cloud-seat.ts` 三态机（idle/queued/active，4s 轮询，登录门槛收口
+  `logged_out`）；入口组件 `components/cloud/CloudSeatEntry.vue`（主窗聊天与工作台两宿主
+  `#tools` slot 挂载，仿 workflow-toggle 样式约定：未登录引导通行证登录/空闲选档上机/
+  排队位次/在席剩余分钟+打开席位走内置浏览器+下机）；设置页云分区只读席位卡
+  （authorized 态显示）；i18n 三语 `chat.cloudSeat.*` 与 `settingsEx.cloud.seat*`（无 emoji）
+- **Config · 席位 broker 端点**：`CloudConfig` 新增 `seatApiBase`（生产默认
+  `https://api.luminouschenxi.com`，主站 api 域承载批2契约用户面，与从站 baseUrl 分域），
+  env `LUOMINEST_SEAT_API_BASE` 联调覆盖
+
 ### 2026-11-10 · 打包路径诊断修复批（5 真 bug）+ 后端依赖治理与打包瘦身（-65.7MB）
 
 > 背景：三方审计确认发布产物停在 09-14 的 0.8.0（落后 59 提交，含死 thumbnail 旧 manifest、

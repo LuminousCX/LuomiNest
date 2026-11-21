@@ -23,6 +23,7 @@ import {
 import LumiButton from '../common/LumiButton.vue'
 import ConfirmDialog from '../common/ConfirmDialog.vue'
 import CloudUsagePanel from './CloudUsagePanel.vue'
+import { useCloudSeatStore } from '../../stores/cloud-seat'
 import type {
   CloudAuthStatus,
   CloudRoutingMode,
@@ -32,6 +33,14 @@ import type {
 } from '@shared/ipc-types'
 
 const { t, te } = useI18n()
+
+// ── 云电脑席位（只读状态卡；入口与上机操作在输入框工具位 CloudSeatEntry）──
+const cloudSeat = useCloudSeatStore()
+const seatPhaseLabel = computed(() => {
+  if (cloudSeat.phase === 'active') return t('settingsEx.cloud.seatPhaseActive')
+  if (cloudSeat.phase === 'queued') return t('settingsEx.cloud.seatPhaseQueued', { n: cloudSeat.queuePosition ?? '—' })
+  return t('settingsEx.cloud.seatPhaseIdle')
+})
 
 // ── 登录状态（main 进程状态机推送，renderer 只见摘要）──
 const loaded = ref(false)
@@ -242,6 +251,9 @@ const backendStatusLabel = computed(() => {
 onMounted(() => {
   unsubscribe = window.api.cloud.onStatus(applyStatus)
   void refreshStatus()
+  // 席位状态卡（幂等启动轮询；入口面板与设置页共享同一 store 实例）
+  cloudSeat.start()
+  void cloudSeat.refresh()
 })
 
 onUnmounted(() => {
@@ -372,6 +384,30 @@ onUnmounted(() => {
               {{ t('settingsEx.cloud.logout') }}
             </LumiButton>
           </div>
+        </div>
+      </section>
+
+      <!-- 云电脑席位（只读状态卡：阶段/档位/剩余分钟；上机与下机操作在输入框工具位） -->
+      <section v-if="status.state === 'authorized'" class="settings-card">
+        <div class="settings-card__header">
+          <Cpu :size="16" />
+          <span class="settings-card__title">{{ t('settingsEx.cloud.seatCardTitle') }}</span>
+        </div>
+        <div class="settings-card__body lumi-stack-4">
+          <div class="cloud-seat-row">
+            <span class="cloud-seat-row__label">
+              <Cloud :size="14" />
+              <span>{{ t('settingsEx.cloud.seatPhaseLabel') }}</span>
+            </span>
+            <span class="cloud-seat-row__state">{{ seatPhaseLabel }}</span>
+          </div>
+          <p v-if="cloudSeat.phase === 'active' && cloudSeat.session" class="cloud-seat-hint">
+            {{ t('settingsEx.cloud.seatActiveHint', { tier: cloudSeat.session.tier, n: cloudSeat.remainingMinutes ?? 0 }) }}
+          </p>
+          <p v-if="cloudSeat.isMock && cloudSeat.phase !== 'idle'" class="cloud-seat-hint cloud-seat-hint--mock">
+            {{ t('settingsEx.cloud.seatMockHint') }}
+          </p>
+          <p class="cloud-seat-hint">{{ t('settingsEx.cloud.seatEntryHint') }}</p>
         </div>
       </section>
 
@@ -807,6 +843,42 @@ onUnmounted(() => {
   font-size: var(--text-xs);
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.cloud-seat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cloud-seat-row__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.cloud-seat-row__label svg {
+  color: var(--text-muted);
+}
+
+.cloud-seat-row__state {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.cloud-seat-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.cloud-seat-hint--mock {
+  color: var(--lumi-warning);
 }
 
 .cloud-toggle {

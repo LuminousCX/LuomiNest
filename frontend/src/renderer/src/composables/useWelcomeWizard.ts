@@ -5,19 +5,18 @@
  * 静态数据（FEATURES）以命名导出供子组件直接 import。
  *
  * 5 步流程（2026 重编排）：StepAgreement（协议/隐私门禁，不可跳过）→ StepLanguage →
- * StepLogin（辰汐通行证 / 本地账号 / 跳过）→ StepTour（新手指引）→ StepReady。
+ * StepLogin（辰汐通行证 / 跳过；2026-11-15 登录审计撤除批移除本地账号分支，
+ * 云资源统一走通行证唯一身份）→ StepTour（新手指引）→ StepReady。
  *
  * 文案走全局 vue-i18n（stores/locale.ts 持久化语言选择），
  * 这里把 welcome.* 的 key 映射为 WelcomeI18nText 结构传给各步骤组件。
  */
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getStoredAccessToken, setStoredTokens, clearStoredTokens } from '@/utils/authToken'
 import { useI18n } from 'vue-i18n'
 import { Bot, Zap, Globe, Palette } from 'lucide-vue-next'
 import { useModelStore } from '../stores/model'
 import { useLocaleStore } from '../stores/locale'
-import { useApi } from './useApi'
 import type { AppLocale } from '../i18n'
 import { createLuomiNestRendererLogger } from '../utils/logger'
 
@@ -86,12 +85,6 @@ export interface WelcomeI18nText {
   skip: string
 }
 
-export interface WizardCurrentUser {
-  user_id: string
-  username: string
-  display_name: string | null
-}
-
 // ===== 静态数据 =====
 
 export const TOTAL_STEPS = 5
@@ -110,7 +103,6 @@ export const useWelcomeWizard = () => {
   const modelStore = useModelStore()
   const localeStore = useLocaleStore()
   const { t } = useI18n()
-  const { apiGet, apiPost } = useApi()
 
   const VERSION = ref('')
   const currentStep = ref(0)
@@ -348,94 +340,6 @@ export const useWelcomeWizard = () => {
     }
   }
 
-  // --- Account Step ---
-  const accountSubmitting = ref(false)
-  const accountError = ref('')
-  /** null=检测中，false=未登录（显示创建表单），true 伴随 currentUser=已登录（显示账户卡） */
-  const hasAccount = ref<boolean | null>(null)
-  const currentUser = ref<WizardCurrentUser | null>(null)
-
-  const accountForm = reactive({
-    username: '',
-    displayName: '',
-    password: '',
-    confirmPassword: '',
-  })
-
-  const accountFormValid = computed<boolean>(() => {
-    const u = accountForm.username.trim().length >= 3
-    const p = accountForm.password.length >= 6
-    const cp = accountForm.password === accountForm.confirmPassword
-    return u && p && cp
-  })
-
-  const checkExistingAccount = async (): Promise<void> => {
-    const token = getStoredAccessToken()
-    if (!token) {
-      hasAccount.value = false
-      return
-    }
-    try {
-      currentUser.value = await apiGet<WizardCurrentUser>('/auth/me')
-      hasAccount.value = true
-    } catch {
-      clearStoredTokens()
-      hasAccount.value = false
-    }
-  }
-
-  /**
-   * 创建本地账户并自动登录（POST /auth/register → /auth/login），
-   * JWT 存 localStorage 后进入下一步。
-   */
-  const registerAndNext = async (): Promise<void> => {
-    if (!accountFormValid.value || accountSubmitting.value) return
-    accountSubmitting.value = true
-    accountError.value = ''
-    try {
-      await apiPost('/auth/register', {
-        username: accountForm.username.trim(),
-        password: accountForm.password,
-        display_name: accountForm.displayName.trim() || null,
-      })
-      const resp = await apiPost<{ access_token: string; refresh_token: string }>('/auth/login', {
-        username: accountForm.username.trim(),
-        password: accountForm.password,
-      })
-      setStoredTokens(resp.access_token, resp.refresh_token)
-      nextStep()
-    } catch (e: unknown) {
-      logger.warn('Wizard register failed:', e)
-      accountError.value = (e instanceof Error && e.message) ? e.message : t('welcome.accountErrorFallback')
-    } finally {
-      accountSubmitting.value = false
-    }
-  }
-
-  /**
-   * 登录已有本地账户（POST /auth/login），JWT 存 localStorage 后进入下一步。
-   * JWT 持久化走 utils/authToken（与登录页/设置页互通）。
-   */
-  const loginAndNext = async (): Promise<void> => {
-    const valid = accountForm.username.trim().length >= 3 && accountForm.password.length >= 6
-    if (!valid || accountSubmitting.value) return
-    accountSubmitting.value = true
-    accountError.value = ''
-    try {
-      const resp = await apiPost<{ access_token: string; refresh_token: string }>('/auth/login', {
-        username: accountForm.username.trim(),
-        password: accountForm.password,
-      })
-      setStoredTokens(resp.access_token, resp.refresh_token)
-      nextStep()
-    } catch (e: unknown) {
-      logger.warn('Wizard login failed:', e)
-      accountError.value = (e instanceof Error && e.message) ? e.message : t('welcome.accountErrorFallback')
-    } finally {
-      accountSubmitting.value = false
-    }
-  }
-
   onMounted(async () => {
     try {
       VERSION.value = await window.api?.app?.getVersion() || ''
@@ -445,7 +349,6 @@ export const useWelcomeWizard = () => {
     modelStore.fetchProviders().catch((e: unknown) => logger.warn('fetchProviders failed:', e))
     modelStore.fetchTemplates().catch((e: unknown) => logger.warn('fetchTemplates failed:', e))
     modelStore.fetchModelConfig().catch((e: unknown) => logger.warn('fetchModelConfig failed:', e))
-    checkExistingAccount().catch((e: unknown) => logger.warn('checkExistingAccount failed:', e))
   })
 
   return {
@@ -471,14 +374,6 @@ export const useWelcomeWizard = () => {
     testState,
     testResultText,
     testConnection,
-    accountSubmitting,
-    accountError,
-    hasAccount,
-    currentUser,
-    accountForm,
-    accountFormValid,
-    registerAndNext,
-    loginAndNext,
     nextStep,
     prevStep,
     startApp,

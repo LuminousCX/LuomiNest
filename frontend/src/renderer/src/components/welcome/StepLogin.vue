@@ -2,23 +2,23 @@
 /**
  * 欢迎向导 - 步骤2：账号登录（三选一）
  *
- * a) 辰汐通行证：复用设置云区的 Device Flow 交互（cloud:login → userCode 授权页 →
+ * a) 辰汐通行证：复用设置云区的 Device Flow / 回环直登交互（cloud:login → 授权页 →
  *    cloud:status-changed 推送 authorized 后自动进入下一步），可「稍后在设置中登录」；
- * b) 本地账号：复用 useWelcomeWizard 的注册/登录表单（与设置页共用 JWT 登录态）；
- * c) 跳过：之后可随时在 设置 → 通行证登录 / 登录注册 中补登。
+ * b) 个人档案：纯本地、无登录语义——让 AI 认识你（昵称/AI 称呼/关于我），
+ *    之后可随时在 设置 → 个人档案 修改（2026-11-15 站长拍板：原"本地账号"降维）；
+ * c) 跳过：之后可随时在 设置 中补登/补填。
  *
- * 云端状态订阅在组件生命周期内挂载/卸载；本地表单状态由父级 composable 持有。
+ * 2026-11-15 登录审计撤除批：本地 JWT 登录/注册语义移除（该系统不保护任何资源，
+ * 与主站通行证双身份混淆；云资源统一走通行证唯一身份，本地功能永不强制登录）。
  */
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useI18n } from 'vue-i18n'
 import {
   Cloud,
-  UserPlus,
   SkipForward,
-  User,
   KeyRound,
-  LogIn,
+  User,
   Check,
   ChevronRight,
   Copy,
@@ -29,26 +29,8 @@ import {
 import LumiButton from '../common/LumiButton.vue'
 import LumiInput from '../common/LumiInput.vue'
 import type { CloudAuthStatus } from '@shared/ipc-types'
-import type { WizardCurrentUser } from '../../composables/useWelcomeWizard'
-
-const props = defineProps<{
-  /** null=检测中，false=未登录，true=已登录（伴随 currentUser） */
-  hasAccount: boolean | null
-  currentUser: WizardCurrentUser | null
-  accountForm: {
-    username: string
-    displayName: string
-    password: string
-    confirmPassword: string
-  }
-  accountFormValid: boolean
-  accountSubmitting: boolean
-  accountError: string
-}>()
 
 const emit = defineEmits<{
-  register: []
-  login: []
   next: []
   prev: []
 }>()
@@ -56,16 +38,49 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 // ── 三选一模式卡 ──
-type LoginMode = 'passport' | 'local' | 'skip'
+type LoginMode = 'passport' | 'profile' | 'skip'
 const mode = ref<LoginMode>('passport')
 
 const modes = [
   { key: 'passport' as const, icon: Cloud },
-  { key: 'local' as const, icon: UserPlus },
+  { key: 'profile' as const, icon: User },
   { key: 'skip' as const, icon: SkipForward }
 ]
 
-// ── 辰汐通行证 Device Flow（与 SettingsCloudSection 同款交互）──
+// ── 个人档案（纯本地，无凭据）──
+const profileNickname = ref('')
+const profileAiCallName = ref('')
+const profileAboutMe = ref('')
+const profileSaving = ref(false)
+
+onMounted(async () => {
+  // 预填已有档案（二次进入向导/重装前已填过的场景）
+  try {
+    const profile = await window.api.app.getProfile()
+    profileNickname.value = profile.nickname || ''
+    profileAiCallName.value = profile.aiCallName || ''
+    profileAboutMe.value = profile.aboutMe || ''
+  } catch {
+    // main 不可达：留空
+  }
+})
+
+const saveProfileAndNext = async (): Promise<void> => {
+  if (profileSaving.value) return
+  profileSaving.value = true
+  try {
+    await window.api.app.setProfile({
+      nickname: profileNickname.value.trim().slice(0, 60),
+      aiCallName: profileAiCallName.value.trim().slice(0, 60),
+      aboutMe: profileAboutMe.value.slice(0, 2000),
+    })
+    emit('next')
+  } finally {
+    profileSaving.value = false
+  }
+}
+
+// ── 辰汐通行证 Device Flow / 回环直登（与 SettingsCloudSection 同款交互）──
 const cloudStatus = ref<CloudAuthStatus>({ state: 'loggedOut' })
 const cloudLoading = ref(false)
 /** authorized 自动进入下一步只触发一次 */
@@ -119,29 +134,6 @@ const copyUserCode = async (): Promise<void> => {
   await copyText(code)
 }
 
-// ── 本地账号 ──
-type LocalTab = 'register' | 'login'
-const localTab = ref<LocalTab>('register')
-
-/** 登录模式只需用户名 + 密码（无确认密码） */
-const loginFormValid = computed(
-  () => props.accountForm.username.trim().length >= 3 && props.accountForm.password.length >= 6
-)
-
-const confirmMismatch = computed(
-  () =>
-    props.accountForm.confirmPassword.length > 0 && props.accountForm.password !== props.accountForm.confirmPassword
-)
-
-/** 按当前页签提交本地账号表单（注册 / 登录） */
-const submitLocal = (): void => {
-  if (localTab.value === 'register') {
-    emit('register')
-  } else {
-    emit('login')
-  }
-}
-
 onMounted(() => {
   unsubscribe = window.api.cloud?.onStatus?.(applyCloudStatus) ?? null
   // 若进入向导前已是 authorized（本次会话早前登录过），不自动跳步，仅记录状态
@@ -172,7 +164,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 三选一模式卡 -->
+    <!-- 两选一模式卡 -->
     <div class="login-modes animate-slide-up">
       <button
         v-for="m in modes"
@@ -263,118 +255,37 @@ onUnmounted(() => {
       </template>
     </div>
 
-    <!-- b) 本地账号 -->
-    <div v-else-if="mode === 'local'" class="login-body animate-fade-in">
-      <div v-if="accountError" class="form-error-banner">
-        <span>{{ accountError }}</span>
+    <!-- b) 个人档案（纯本地，无登录语义；AI 该知道的事） -->
+    <div v-else-if="mode === 'profile'" class="login-body animate-fade-in">
+      <p class="login-hint">{{ t('profile.desc') }}</p>
+      <div class="profile-fields">
+        <div class="form-group">
+          <label>{{ t('profile.nickname') }}</label>
+          <LumiInput v-model="profileNickname" type="text" :placeholder="t('profile.nicknameHint')" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>{{ t('profile.aiCallName') }}</label>
+          <LumiInput v-model="profileAiCallName" type="text" :placeholder="t('profile.aiCallNameHint')" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>{{ t('profile.aboutMe') }}</label>
+          <textarea
+            v-model="profileAboutMe"
+            class="profile-textarea"
+            :placeholder="t('profile.aboutMeHint')"
+            rows="4"
+          ></textarea>
+        </div>
       </div>
-
-      <!-- 已有账户：直接显示账户卡 -->
-      <template v-if="hasAccount === null">
-        <div class="login-checking">
-          <Loader2 :size="18" class="passport-waiting__spinner" />
-          <span>{{ t('welcome.accountChecking') }}</span>
-        </div>
-      </template>
-      <template v-else-if="hasAccount && currentUser">
-        <div class="local-account-card">
-          <div class="local-account-card__avatar">
-            <User :size="24" />
-          </div>
-          <div class="local-account-card__info">
-            <span class="local-account-card__name">{{ currentUser.display_name || currentUser.username }}</span>
-            <span class="local-account-card__meta">@{{ currentUser.username }}</span>
-          </div>
-          <Check :size="18" class="local-account-card__check" />
-        </div>
-        <div class="step-actions">
-          <LumiButton variant="primary" size="lg" block @click="emit('next')">
-            <span>{{ t('welcome.btnNext') }}</span>
-            <ChevronRight :size="16" />
-          </LumiButton>
-        </div>
-      </template>
-
-      <!-- 未登录：注册 / 登录 双页签表单 -->
-      <template v-else>
-        <div class="local-tabs">
-          <button :class="['local-tab', { active: localTab === 'register' }]" @click="localTab = 'register'">
-            {{ t('welcome.loginLocalTabRegister') }}
-          </button>
-          <button :class="['local-tab', { active: localTab === 'login' }]" @click="localTab = 'login'">
-            {{ t('welcome.loginLocalTabLogin') }}
-          </button>
-        </div>
-
-        <div class="local-form">
-          <div class="form-group">
-            <label>{{ t('welcome.accountUsername') }}</label>
-            <LumiInput
-              v-model="accountForm.username"
-              type="text"
-              :placeholder="t('welcome.accountUsernameHint')"
-              autocomplete="username"
-            />
-          </div>
-          <div v-if="localTab === 'register'" class="form-group">
-            <label>{{ t('welcome.accountDisplayName') }}</label>
-            <LumiInput
-              v-model="accountForm.displayName"
-              type="text"
-              :placeholder="t('welcome.accountDisplayNameHint')"
-              autocomplete="nickname"
-            />
-          </div>
-          <div class="form-group">
-            <label>{{ t('welcome.accountPassword') }}</label>
-            <LumiInput
-              v-model="accountForm.password"
-              type="password"
-              :placeholder="t('welcome.accountPasswordHint')"
-              :autocomplete="localTab === 'register' ? 'new-password' : 'current-password'"
-            />
-          </div>
-          <div v-if="localTab === 'register'" class="form-group">
-            <label>{{ t('welcome.accountConfirm') }}</label>
-            <LumiInput
-              v-model="accountForm.confirmPassword"
-              type="password"
-              :placeholder="t('welcome.accountConfirmHint')"
-              autocomplete="new-password"
-            />
-            <span v-if="confirmMismatch" class="form-field-error">{{ t('welcome.accountConfirmMismatch') }}</span>
-          </div>
-        </div>
-
-        <div class="step-actions">
-          <LumiButton
-            variant="primary"
-            size="lg"
-            block
-            :loading="accountSubmitting"
-            :disabled="accountSubmitting || (localTab === 'register' ? !accountFormValid : !loginFormValid)"
-            @click="submitLocal"
-          >
-            <template #icon>
-              <LogIn v-if="!accountSubmitting" :size="16" />
-            </template>
-            <span>
-              {{
-                accountSubmitting
-                  ? t('welcome.accountSubmitting')
-                  : localTab === 'register'
-                    ? t('welcome.accountSubmit')
-                    : t('welcome.loginLocalLoginBtn')
-              }}
-            </span>
-          </LumiButton>
-        </div>
-
-        <div class="login-skip-row">
-          <button class="skip-link" @click="emit('next')">{{ t('welcome.loginLater') }}</button>
-          <span class="skip-hint">{{ t('welcome.loginLaterHint') }}</span>
-        </div>
-      </template>
+      <div class="step-actions">
+        <LumiButton variant="primary" size="lg" block :loading="profileSaving" @click="saveProfileAndNext">
+          <span>{{ t('profile.saveAndNext') }}</span>
+          <ChevronRight :size="16" />
+        </LumiButton>
+      </div>
+      <div class="login-skip-row">
+        <span class="skip-hint">{{ t('profile.localOnly') }}</span>
+      </div>
     </div>
 
     <!-- c) 跳过 -->
@@ -412,7 +323,7 @@ onUnmounted(() => {
   color: var(--lumi-brand);
 }
 
-/* 三选一模式卡 */
+/* 两选一模式卡 */
 .login-modes {
   width: 100%;
   display: flex;
@@ -535,112 +446,40 @@ onUnmounted(() => {
   to { transform: rotate(360deg); }
 }
 
-.login-checking {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  padding: var(--space-6) 0;
-}
-
-/* 本地账户已登录卡 */
-.local-account-card {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--lumi-brand-border);
-  background: var(--lumi-brand-light);
-}
-
-.local-account-card__avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  background: var(--lumi-brand-gradient-soft);
-  color: var(--lumi-brand);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.local-account-card__info {
+/* 个人档案（纯本地）表单 */
+.profile-fields {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: var(--space-3);
 }
 
-.local-account-card__name {
-  font-size: var(--text-md);
-  font-weight: var(--font-semibold);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.local-account-card__meta {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-.local-account-card__check {
-  margin-left: auto;
-  color: var(--lumi-brand);
-  flex-shrink: 0;
-}
-
-/* 注册 / 登录 页签 */
-.local-tabs {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-1);
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
-}
-
-.local-tab {
-  flex: 1;
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
+.profile-fields .form-group label {
   font-size: var(--text-sm);
   font-weight: var(--font-medium);
   color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-normal);
 }
 
-.local-tab.active {
+.profile-textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-sm);
-}
-
-.local-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-/* .form-group 基础布局与全局 components.css 的 .form-group 一致，删除本地重复份 */
-
-.form-group label {
   font-size: var(--text-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-secondary);
+  font-family: inherit;
+  line-height: 1.6;
+  resize: vertical;
+  min-height: 80px;
 }
 
-.form-field-error {
-  font-size: var(--text-xs);
-  color: var(--lumi-danger);
+.profile-textarea:focus-visible {
+  outline: none;
+  border-color: var(--lumi-brand);
+}
+
+.profile-textarea::placeholder {
+  color: var(--text-muted);
 }
 
 /* 跳过 / 返回行 */

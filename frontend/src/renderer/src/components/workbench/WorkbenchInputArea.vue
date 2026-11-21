@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { computed, ref } from 'vue'
 import { Wand2, Globe } from 'lucide-vue-next'
+import CloudSeatEntry from '../cloud/CloudSeatEntry.vue'
 import LumiButton from '../common/LumiButton.vue'
 import PromptBar from '../common/PromptBar.vue'
 import type { PromptBarMenuItem } from '../common/prompt-bar'
@@ -124,6 +125,7 @@ defineExpose({
               {{ opt.label }}
             </LumiButton>
           </div>
+          <CloudSeatEntry />
         </template>
       </PromptBar>
     </div>

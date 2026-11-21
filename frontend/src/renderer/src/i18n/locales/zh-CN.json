@@ -47,7 +47,7 @@
     "loginDesc": "选择一种方式继续；也可以先跳过，之后随时在设置中补登。",
     "loginMode": {
       "passport": "辰汐通行证",
-      "local": "本地账号",
+      "profile": "个人档案",
       "skip": "跳过"
     },
     "passportHint": "使用辰汐通行证登录后，可使用云端模型额度、云端模型目录与显示偏好多端同步能力。将发起设备授权（Device Flow），无需在本应用内输入密码。",
@@ -63,7 +63,7 @@
     "passportError": "通行证登录失败，请检查网络后重试。",
     "passportRetry": "重试",
     "loginLater": "稍后在设置中登录",
-    "loginLaterHint": "登录状态不影响本地功能使用，之后可在 设置 → 通行证登录 / 登录注册 中随时补登。",
+    "loginLaterHint": "登录状态不影响本地功能使用，之后可在 设置 → 通行证登录 / 个人档案 中随时补登。",
     "loginLocalTabRegister": "注册新账号",
     "loginLocalTabLogin": "登录已有账号",
     "loginLocalLoginBtn": "登录并继续",
@@ -126,6 +126,19 @@
     "errorRequired": "请填写必填项",
     "errorAdd": "添加失败"
   },
+  "profile": {
+    "desc": "让 AI 认识你：填写昵称、AI 对你的称呼，以及你希望 AI 了解的事。纯本地信息，无需注册或登录，AI 会在对话中自然用到。",
+    "nickname": "你的昵称",
+    "nicknameHint": "AI 会以此认识你（可留空）",
+    "aiCallName": "AI 对你的称呼",
+    "aiCallNameHint": "留空则由 AI 自定",
+    "aboutMe": "关于我",
+    "aboutMeHint": "职业、作息、偏好、正在做的事……任何希望 AI 记住的事",
+    "save": "保存档案",
+    "saved": "已保存",
+    "saveAndNext": "保存并继续",
+    "localOnly": "仅保存在本机，不上传、不参与云同步"
+  },
   "nav": {
     "searchPlaceholder": "搜索...",
     "sectionNavigate": "导航",
@@ -176,8 +189,8 @@
     "mainAgentDesc": "工作台主 Agent 的人格、模型与行为配置",
     "aiModel": "模型设置",
     "aiModelDesc": "LLM 推理引擎、语音合成与语音识别",
-    "auth": "登录 / 注册",
-    "authDesc": "本地账户登录、注册与 JWT 管理",
+    "profile": "个人档案",
+    "profileDesc": "让 AI 认识你：昵称、AI 对你的称呼与个人信息（纯本机，无登录语义）",
     "cloud": "通行证登录",
     "cloudDesc": "洛米通行证 Device Flow 登录与云端额度",
     "privacy": "隐私安全",

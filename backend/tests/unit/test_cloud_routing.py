@@ -811,6 +811,45 @@ class TestCloudEndpoints:
             assert data["cloudBaseUrl"] == "http://127.0.0.1:19001"
             assert data["routingMode"] == "off"
 
+    async def test_put_token_empty_access_token_clears_store(self, cloud_app):
+        """空 accessToken = 登出清空语义（P0 审计修复 #1）。
+
+        旧实现 access_token min_length=1：桌面端登出后 loadCloudTokens() 为 null，
+        main 侧发空串必 422，后端残留旧令牌+routingMode（"已登出仍打云端"半开态）。
+        修复后空串显式清空 store，登录态与后端注入态一致收敛。
+        """
+        from httpx import ASGITransport, AsyncClient
+
+        async with AsyncClient(transport=ASGITransport(app=cloud_app), base_url="http://test") as client:
+            # 先注入一个"已路由云端"的状态
+            await client.put("/api/v1/cloud/token", json={
+                "accessToken": "cloud_fake_before_logout_cccc",
+                "cloudBaseUrl": "http://127.0.0.1:18999",
+                "routingMode": "all",
+            })
+            data = (await client.get("/api/v1/cloud/status")).json()["data"]
+            assert data["configured"] is True
+            assert data["routingMode"] == "all"
+
+            # 模拟桌面端登出：accessToken 发空串（旧实现此处 422）
+            resp = await client.put("/api/v1/cloud/token", json={
+                "accessToken": "",
+                "cloudBaseUrl": "http://127.0.0.1:18999",
+                "routingMode": "all",
+            })
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["code"] == 0
+            assert body["data"]["configured"] is False
+            assert body["data"]["routingMode"] == "off"
+
+            # 后端不再持有旧令牌：适配器路由钩子回到本地 provider
+            data = (await client.get("/api/v1/cloud/status")).json()["data"]
+            assert data["configured"] is False
+            assert data["routingMode"] == "off"
+            assert data["cloudBaseUrl"] is None
+            assert data["tokenTail4"] is None
+
     async def test_put_token_rejects_invalid_mode(self, cloud_app):
         from httpx import ASGITransport, AsyncClient
 

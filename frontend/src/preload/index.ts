@@ -8,7 +8,9 @@ import type {
   BackendStageEvent,
   CloudAuthStatus,
   CloudRoutingMode,
+  CloudSeatTier,
   OnboardingConfig,
+  UserProfileConfig,
   NotificationPrefs,
   RemotePrefsAppliedEvent,
   ThemeConfig,
@@ -62,6 +64,8 @@ const api: ElectronApi = {
     setWelcomeCompleted: (value: boolean) => invoke(IpcChannels.app.invoke.setWelcomeCompleted, value),
     getOnboarding: () => invoke(IpcChannels.app.invoke.getOnboarding),
     setOnboarding: (updates: Partial<OnboardingConfig>) => invoke(IpcChannels.app.invoke.setOnboarding, updates),
+    getProfile: () => invoke(IpcChannels.app.invoke.getProfile),
+    setProfile: (updates: Partial<UserProfileConfig>) => invoke(IpcChannels.app.invoke.setProfile, updates),
     onRemotePrefsApplied: (callback: (data: RemotePrefsAppliedEvent) => void): (() => void) => {
       const handler = (_event: IpcRendererEvent, data: RemotePrefsAppliedEvent) => callback(data)
       ipcRenderer.on(IpcChannels.app.push.remotePrefsApplied, handler)
@@ -224,6 +228,13 @@ const api: ElectronApi = {
       ipcRenderer.on(IpcChannels.cloud.push.status, handler)
       return () => ipcRenderer.removeListener(IpcChannels.cloud.push.status, handler as never)
     }
+  },
+
+  // 云电脑席位（批2契约用户面；未登录返回 logged_out，由 UI 引导通行证登录）
+  seat: {
+    open: (tier: CloudSeatTier) => invoke(IpcChannels.cloudSeat.invoke.open, tier),
+    status: () => invoke(IpcChannels.cloudSeat.invoke.status),
+    release: () => invoke(IpcChannels.cloudSeat.invoke.release)
   },
 
   log: {

@@ -46,12 +46,12 @@ class CloudModelRef(BaseModel):
 
 class CloudTokenRequest(BaseModel):
     access_token: str = Field(
-        ..., min_length=1, alias="accessToken",
-        description="云端访问令牌（轮换期约 30 分钟，勿落盘）",
+        "", alias="accessToken",
+        description="云端访问令牌（轮换期约 30 分钟，勿落盘）；空串=登出清空语义（见 set_cloud_token）",
     )
     cloud_base_url: str = Field(
-        ..., min_length=1, alias="cloudBaseUrl",
-        description="云端网关根地址（运行时注入，不落盘）",
+        "", alias="cloudBaseUrl",
+        description="云端网关根地址（运行时注入，不落盘；清空语义下忽略）",
     )
     routing_mode: CloudRoutingMode = Field(
         "off", alias="routingMode",
@@ -67,7 +67,17 @@ class CloudTokenRequest(BaseModel):
 
 @router.put("/token")
 async def set_cloud_token(req: CloudTokenRequest):
-    """注入/覆盖云端令牌（桌面端在授权与每次续期后调用；重启后重新注入）。"""
+    """注入/覆盖云端令牌（桌面端在授权与每次续期后调用；重启后重新注入）。
+
+    空 accessToken = 登出清空语义：桌面端登出/续期失效后 loadCloudTokens() 为空，
+    旧实现发空串撞 min_length=1 必 422，导致后端残留旧令牌与路由模式
+    （"已登出仍打云端"半开态）。现在空串显式清空 cloud_token_store
+    （clear() 语义与生命周期注释一致：退出登录/令牌失效时由桌面端触发）。
+    """
+    if not req.access_token.strip():
+        cloud_token_store.clear()
+        logger.info("[Cloud] Token cleared (empty accessToken inject = sign-out)")
+        return ok({"configured": False, "routingMode": "off"})
     models = [m.model_dump(by_alias=True) for m in req.models] if req.models else []
     cloud_token_store.set(req.access_token, req.cloud_base_url, req.routing_mode, models=models)
     logger.info(

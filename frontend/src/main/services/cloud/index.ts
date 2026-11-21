@@ -40,6 +40,8 @@ const MIN_REFRESH_DELAY_MS = 5_000
 const API_TIMEOUT_MS = 10_000
 /** 登录态下账户摘要定时刷新间隔（余额/额度变化同步到 UI） */
 const ACCOUNT_REFRESH_INTERVAL_MS = 60_000
+/** 续期网络失败后的重试间隔（网络抖动不登出，见 renewTokens） */
+const REFRESH_RETRY_DELAY_MS = 60_000
 
 /**
  * 云端 API 路径常量表：
@@ -161,7 +163,7 @@ const scheduleRefresh = (tokens: StoredCloudTokens, generation: number): void =>
   }, delay)
 }
 
-/** 用 refresh_token 续期；失效（撤销/过期）则回退到未登录并清存储 */
+/** 用 refresh_token 续期；服务端明确拒绝（撤销/过期）则回退到未登录并清存储 */
 const renewTokens = async (generation: number): Promise<void> => {
   const { issuer } = configStore.getCloudConfig()
   const current = loadCloudTokens()
@@ -184,9 +186,22 @@ const renewTokens = async (generation: number): Promise<void> => {
     await refreshAccount(generation)
   } catch (err) {
     if (generation !== sessionGeneration) return
-    logger.warn('Cloud token refresh failed, signing out:', err instanceof Error ? err.message : err)
-    signOutLocally()
-    await injectToBackend()
+    // 网络抖动 ≠ 凭据失效（审计报告 #7）：仅 OAuth 服务端明确拒绝（CloudAuthError，
+    // 如 invalid_grant 撤销/过期）才登出；网络类失败保留登录态，60s 后重试，
+    // 避免瞬断把用户静默踢成未登录。
+    if (err instanceof CloudAuthError) {
+      logger.warn('Cloud token refresh rejected, signing out:', err.code)
+      signOutLocally()
+      await injectToBackend()
+      return
+    }
+    logger.warn('Cloud token refresh failed (network), retrying later:', err instanceof Error ? err.message : err)
+    stopRefreshTimer()
+    refreshTimer = setTimeout(() => {
+      if (generation === sessionGeneration && status.state === 'authorized') {
+        void renewTokens(generation)
+      }
+    }, REFRESH_RETRY_DELAY_MS)
   }
 }
 

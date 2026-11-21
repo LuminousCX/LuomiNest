@@ -47,7 +47,7 @@
     "loginDesc": "Pick a way to continue, or skip for now — you can always sign in later in Settings.",
     "loginMode": {
       "passport": "Chenxi Passport",
-      "local": "Local Account",
+      "profile": "My Profile",
       "skip": "Skip"
     },
     "passportHint": "Sign in with the Chenxi Passport to use cloud model quota, the cloud model catalog and cross-device preference sync. Device authorization (Device Flow) is used, so no password is entered in this app.",
@@ -63,7 +63,7 @@
     "passportError": "Passport sign-in failed. Check your network and try again.",
     "passportRetry": "Retry",
     "loginLater": "Sign in later in Settings",
-    "loginLaterHint": "Signing in is not required for local features. You can sign in anytime in Settings → Passport / Sign In.",
+    "loginLaterHint": "Signing in is not required for local features. You can sign in anytime in Settings → Passport or edit your Profile.",
     "loginLocalTabRegister": "Create account",
     "loginLocalTabLogin": "Sign in",
     "loginLocalLoginBtn": "Sign In & Continue",
@@ -126,6 +126,19 @@
     "errorRequired": "Please fill in the required fields",
     "errorAdd": "Failed to add"
   },
+  "profile": {
+    "desc": "Let your AI know you: your nickname, how it should address you, and anything it should keep in mind. Local-only — no registration or sign-in required.",
+    "nickname": "Your nickname",
+    "nicknameHint": "How your AI knows you (optional)",
+    "aiCallName": "AI's name for you",
+    "aiCallNameHint": "Leave empty to let the AI decide",
+    "aboutMe": "About me",
+    "aboutMeHint": "Work, schedule, preferences, current projects… anything you want the AI to remember",
+    "save": "Save profile",
+    "saved": "Saved",
+    "saveAndNext": "Save & continue",
+    "localOnly": "Stored on this device only — never uploaded, never synced"
+  },
   "nav": {
     "searchPlaceholder": "Search...",
     "sectionNavigate": "Navigate",
@@ -176,8 +189,8 @@
     "mainAgentDesc": "Persona, model and behavior of the workbench main agent",
     "aiModel": "Models",
     "aiModelDesc": "LLM inference, text-to-speech and speech recognition",
-    "auth": "Sign In / Sign Up",
-    "authDesc": "Local account sign-in, registration and JWT",
+    "profile": "My Profile",
+    "profileDesc": "Let your AI know you: nickname, preferred form of address and personal notes (local only, no sign-in)",
     "cloud": "Passport Sign-In",
     "cloudDesc": "Luomi Passport device-flow sign-in and cloud quota",
     "privacy": "Privacy & Security",

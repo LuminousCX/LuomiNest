@@ -22,7 +22,7 @@ import SettingsPlatformsSection from '../../components/settings-detail/SettingsP
 import SettingsMainAgentSection from '../../components/settings-detail/SettingsMainAgentSection.vue'
 import SettingsMcpSection from '../../components/settings-detail/SettingsMcpSection.vue'
 import SettingsPluginsSection from '../../components/settings-detail/SettingsPluginsSection.vue'
-import SettingsLoginSection from '../../components/settings-detail/SettingsLoginSection.vue'
+import SettingsProfileSection from '../../components/settings-detail/SettingsProfileSection.vue'
 import SettingsCloudSection from '../../components/settings-detail/SettingsCloudSection.vue'
 import SettingsLanguageSection from '../../components/settings-detail/SettingsLanguageSection.vue'
 
@@ -98,7 +98,7 @@ const sectionComponent = computed(() => {
     case 'mcp': return SettingsMcpSection
     case 'main-agent': return SettingsMainAgentSection
     case 'plugins': return SettingsPluginsSection
-    case 'auth': return SettingsLoginSection
+    case 'profile': return SettingsProfileSection
     case 'cloud': return SettingsCloudSection
     default: return null
   }

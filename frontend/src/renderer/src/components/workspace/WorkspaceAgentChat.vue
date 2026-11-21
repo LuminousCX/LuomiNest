@@ -27,6 +27,7 @@ import {
 import type { ChatMode } from '../../types/workflow'
 import FileUpload from '../../components/FileUpload.vue'
 import SuggestedQuestions from '../../components/SuggestedQuestions.vue'
+import CloudSeatEntry from '../cloud/CloudSeatEntry.vue'
 import SkillsPicker from '../common/SkillsPicker.vue'
 import LumiButton from '../common/LumiButton.vue'
 import LumiEmptyState from '../common/LumiEmptyState.vue'
@@ -543,6 +544,7 @@ defineExpose({
               {{ opt.label }}
             </LumiButton>
           </div>
+          <CloudSeatEntry />
         </template>
       </PromptBar>
       <div class="input-footer">

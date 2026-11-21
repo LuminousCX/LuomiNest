@@ -450,6 +450,50 @@ export interface CloudNotificationsResult {
   error?: string
 }
 
+/* ── 云电脑席位（批2契约用户面 /api/fan/seat/*；计划书 §4/§7-T1）── */
+
+/** 席位档位（S 轻席/M 舒适席/L 重席；桌面档 webtop 后期另立形态） */
+export type CloudSeatTier = 'S' | 'M' | 'L'
+
+/** 席位会话阶段（renderer 三态机：idle=未在席 / queued=排队中 / active=在席） */
+export type CloudSeatPhase = 'idle' | 'queued' | 'active'
+
+/** 在席会话信息（taskId/入口 URL/剩余分钟均为云端 broker 权威，本地只搬运） */
+export interface CloudSeatSession {
+  taskId: string
+  tier: CloudSeatTier
+  /** 席位入口 URL（公网 vhost+票据；内置浏览器打开。mock 会话为空串=不打开） */
+  seatUrl: string
+  /** 剩余分钟（含预扣未消耗，登出按实际分钟结算退还） */
+  remainingMinutes: number
+  startedAt?: string
+}
+
+/** 席位状态快照（cloudSeat:status 应答；renderer 轮询驱动三态机） */
+export interface CloudSeatStatus {
+  phase: CloudSeatPhase
+  /** queued 时的排队位次（1=下一个可上机） */
+  queuePosition?: number
+  session?: CloudSeatSession
+  /** 服务端错误码（批2契约 90018~90108 或 'logged_out'/'network'；renderer 映射文案） */
+  error?: string
+  /** 当前为 mock 演示会话（真实 broker 未上线，LUOMINEST_SEAT_REAL=1 切真实通道） */
+  mock?: boolean
+}
+
+/** 请求上机应答（accepted 后由 status 轮询推进排队→在席；失败 ok=false+error 码） */
+export interface CloudSeatOpenResult {
+  ok: boolean
+  accepted?: boolean
+  error?: string
+}
+
+/** 下机应答（释放后由云端结算退还，状态经 status 轮询回到 idle） */
+export interface CloudSeatReleaseResult {
+  ok: boolean
+  error?: string
+}
+
 /**
  * 首次启动引导记录（config.json onboarding 键）。
  * agreementVersion / privacyVersion 非空即代表用户已同意对应版本的协议与隐私政策
@@ -460,6 +504,22 @@ export interface OnboardingConfig {
   privacyVersion: string
   agreedAt: string
   tutorialDone: boolean
+}
+
+/**
+ * 个人档案（config.json profile 键；纯本地数据，无登录/凭据语义）。
+ * 定位=让 AI 认识你（原"本地账号"降维，2026-11-15 站长拍板）；
+ * 云端生态身份统一走通行证（cloud-account）。AI 人设注入为后续批。
+ */
+export interface UserProfileConfig {
+  /** 你的昵称/名字（AI 知道你是谁） */
+  nickname: string
+  /** AI 对你的称呼（空=AI 自定） */
+  aiCallName: string
+  /** 关于我：AI 应该了解的事（自由文本） */
+  aboutMe: string
+  /** 最近一次更新时间（ISO 字符串） */
+  updatedAt?: string
 }
 
 /* ============================================================================
@@ -570,6 +630,9 @@ export const IpcChannels = {
       // 首次启动引导记录（协议/隐私同意版本与时间、教程完成标记）
       getOnboarding: 'app:getOnboarding',
       setOnboarding: 'app:setOnboarding',
+      // 个人档案（纯本地，无登录语义；原"本地账号"降维，2026-11-15 站长拍板）
+      getProfile: 'app:getProfile',
+      setProfile: 'app:setProfile',
     },
     push: {
       // 显示偏好云同步：main 把远端 locale/theme 写入本地 config 后推送渲染层即时应用
@@ -767,6 +830,16 @@ export const IpcChannels = {
       status: 'cloud:status-changed',
     },
   },
+  cloudSeat: {
+    invoke: {
+      // 请求上机（预扣 1h；云端排队→分配→票据，主进程持 lcx_ token 直调 broker）
+      open: 'cloudSeat:open',
+      // 轮询席位状态（排队位次/在席剩余分钟；3~5s 节奏由 renderer 控制）
+      status: 'cloudSeat:status',
+      // 主动下机（触发云端结算退还）
+      release: 'cloudSeat:release',
+    },
+  },
   log: {
     invoke: {
       // 渲染层批量上报（fire-and-forget，main 侧强制 source='renderer'）
@@ -953,6 +1026,10 @@ export interface ElectronApi {
     getOnboarding: () => Promise<OnboardingConfig>
     /** 部分更新引导记录（main 侧合并写入） */
     setOnboarding: (updates: Partial<OnboardingConfig>) => Promise<void>
+    /** 读取个人档案（纯本地 config，无登录语义） */
+    getProfile: () => Promise<UserProfileConfig>
+    /** 保存个人档案（局部更新；updatedAt 由 main 侧写入） */
+    setProfile: (updates: Partial<UserProfileConfig>) => Promise<void>
     /** 订阅远端云同步偏好应用推送（locale/theme 已写入本地 config），返回取消订阅函数 */
     onRemotePrefsApplied: (callback: (data: RemotePrefsAppliedEvent) => void) => () => void
     /** 当前操作系统（process.platform），渲染层平台差异用（如 mac 红绿灯避让） */
@@ -1081,6 +1158,15 @@ export interface ElectronApi {
     notificationsRead: (payload: { id?: number; all?: boolean }) => Promise<{ updated: number }>
     /** 订阅登录状态推送，返回取消订阅函数 */
     onStatus: (callback: (data: CloudAuthStatus) => void) => () => void
+  }
+  /** 云电脑席位（批2契约用户面；未登录一律 ok=false+error='logged_out'，由 UI 引导登录） */
+  seat: {
+    /** 请求上机（tier 档位；云端预扣 1h，排队/分配经 status 轮询推进） */
+    open: (tier: CloudSeatTier) => Promise<CloudSeatOpenResult>
+    /** 轮询席位状态（未登录返回 phase='idle'+error='logged_out'） */
+    status: () => Promise<CloudSeatStatus>
+    /** 主动下机（触发云端结算退还未用分钟） */
+    release: () => Promise<CloudSeatReleaseResult>
   }
   dialog: {
     selectBackgroundImage: () => Promise<
