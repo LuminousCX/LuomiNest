@@ -198,7 +198,8 @@ class CxPluginLoader:
         """动态导入插件入口模块，返回模块路径。"""
         entry_file = os.path.join(plugin_dir, f"{entry}.py")
         if not os.path.isfile(entry_file):
-            logger.error(f"[CxPlugin] Entry file not found: {entry_file}")
+            # 占位插件（仅 manifest 无入口）按预期降级为 info，不作为错误刷日志
+            logger.info(f"[CxPlugin] Entry file not found (placeholder plugin, skipped): {entry_file}")
             return None
 
         module_name = f"cx_plugins.{plugin_id}.{entry}"

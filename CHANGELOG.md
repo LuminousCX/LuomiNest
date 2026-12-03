@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 2026-11-22 · 审计修复批（B1 确认点取消失灵 + 插件禁用真实隔离 + B7 全局错误兜底 + 横幅让位 + 插件路由幂等）
+
+> 背景：11-22 凌晨复查批，做完未及提交即因云任务方向转弯中断挂起（12 天后回归清场提交）。
+> 另清理两具 untracked 尸体（LoginView/SettingsLoginSection 撤除批已删但盘上复活）与临时 i18n 脚本（键已核实全部入库）。
+
+- **Fixed · 工作流确认点取消失灵（B1）**：WAITING_CONFIRMATION 阶段 `cancel_session` 只置 abort 标志打不断无超时的 `confirmation_event` 等待——确认阶段取消永不生效、前端永久 isRunning；现同步置拒绝路径结果（confirmation_result=False + "用户取消了执行计划"）并 set 事件唤醒挂起协程优雅收尾；新增回归测试钉住（旧实现该断言超时挂死）
+- **Fixed · cxplugin 禁用真实隔离**：原 disable 仅改状态字段，事件照发、工具照被 LLM 调用——①registry.dispatch_event 对 DISABLED/ERROR 插件处理器跳过（事件面）；②disable 时从全局 tool_registry 摘除该插件工具并暂存 `_disabled_tool_stash`、enable 原样恢复，保持插件自身工具名单认知不变（工具面）；③占位插件（仅 manifest 无入口）缺入口文件由 error 降级 info 预期日志；新建 test_cxplugin_disable.py 6 用例
+- **Added · 全局错误兜底（B7）**：主进程 uncaughtException/unhandledRejection 记日志不退出（不改生命周期）；渲染层 app.config.errorHandler 补组件 name/`__name` 追踪（window 层 error/unhandledrejection 已由 utils/logger.ts 统一注册，不重复挂载）——仅补日志可见性
+- **Fixed · WebContentsView 验证码横幅让位通道**：BoundsConfig 增 `bannerHeight`（风控/验证码 DOM 黄条），calculateBounds 的 y/height 随之让位；渲染层 watch showCaptchaBanner 同步；截图预览弹层/ErrorPage 等渲染层浮层恢复挂载统一调度（须主进程先摘视图才可见）
+- **Fixed · 插件视图路由同步幂等重写**：原 initPluginRoutes/syncPluginRoutes 私有判重集合在"同名视图原位覆盖"时跳过 addRoute 致 router 持续持有旧组件——contributions 增 `registryVersion` 计数器（覆盖不改变 length 必须精确触发）+ 组件 markRaw 防深度代理；main.ts `syncPluginViewRoutes` 按 route name 先 removeRoute 再 addRoute 保证覆盖生效与重复调用幂等；旧双路径函数删除
+- **Changed · z-index 裸值收编 token**：渲染层约 40 组件/视图/样式裸数值（60/1000/10/1 等）全部换 `--z-*` 刻度；`resize-handle` 压 1000 降 `--z-sticky` 并注明不得盖过模态遮罩；CloudSeatEntry 下拉 60→`--z-dropdown` 等
+
 ### 2026-11-15 · 登录档案纠正批（本地账号降维个人档案 + 计时口径 20min/1h）
 
 > 背景：审计撤除批实施途中站长纠正定位——"本地账号"不是登录概念，是**让 AI 认识你的纯本地个人画像**

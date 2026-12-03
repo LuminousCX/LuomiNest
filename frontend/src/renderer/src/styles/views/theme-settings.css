@@ -196,7 +196,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  /* 全屏编辑器层：需压过普通模态(400)，用 modal-top 档 */
+  z-index: var(--z-modal-top);
   animation: lumi-fade-in 0.2s ease-out;
   backdrop-filter: blur(4px);
 }

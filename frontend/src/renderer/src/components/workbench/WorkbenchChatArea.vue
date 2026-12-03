@@ -1084,7 +1084,7 @@ button:focus-visible {
   mask-composite: exclude;
   animation: subagent-shine 2s linear infinite;
   pointer-events: none;
-  z-index: 1;
+  z-index: var(--z-base);
 }
 
 @keyframes subagent-shine {
@@ -1686,7 +1686,7 @@ button:focus-visible {
   justify-content: center;
   background: var(--overlay-subtle);
   backdrop-filter: blur(4px);
-  z-index: 5;
+  z-index: var(--z-overlay);
 }
 
 .conv-loading-content {
@@ -1730,7 +1730,7 @@ button:focus-visible {
   transform: translateX(-50%);
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-sm);
-  z-index: 4;
+  z-index: var(--z-sticky);
 }
 
 .scroll-to-bottom-btn.lumi-btn {

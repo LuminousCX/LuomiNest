@@ -231,7 +231,7 @@ const openCreateForSlot = (day: CalendarDay, slot: string) => {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 2;
+  z-index: var(--z-raised);
   padding: var(--space-1) 6px;
   display: flex;
   flex-direction: column;

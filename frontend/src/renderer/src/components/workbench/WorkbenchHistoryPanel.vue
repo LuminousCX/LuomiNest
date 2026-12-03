@@ -256,7 +256,7 @@ button:focus-visible {
   color: var(--text-muted);
   cursor: pointer;
   transition: all var(--transition-fast);
-  z-index: 10;
+  z-index: var(--z-sticky);
 }
 
 .history-collapse-triangle:hover {
@@ -421,7 +421,7 @@ button:focus-visible {
   border: 1px solid var(--border-light);
   border-left: none;
   flex-shrink: 0;
-  z-index: 5;
+  z-index: var(--z-sticky);
 }
 
 .history-expand-toggle:hover {

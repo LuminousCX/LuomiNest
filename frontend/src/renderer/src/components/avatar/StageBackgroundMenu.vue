@@ -252,7 +252,7 @@ async function handleImageClick() {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  z-index: 60;
+  z-index: var(--z-dropdown);
   padding: 8px 6px;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--surface) 82%, transparent);

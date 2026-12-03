@@ -1243,6 +1243,9 @@ class WorkflowEngine:
 
         采用协作式取消：设置 abort_requested 标志，
         正在执行的任务会完成后检查该标志。
+        若会话正停在确认等待点（WAITING_CONFIRMATION），abort 标志打不断
+        confirmation_event 等待（该等待无超时）——必须同时触发事件唤醒
+        挂起协程，否则取消在确认阶段永不生效，SSE/前端永久 isRunning。
         """
         session = self._active_sessions.get(session_id)
         if session is None:
@@ -1250,6 +1253,11 @@ class WorkflowEngine:
         if session.is_terminal:
             return False
         session.abort_requested = True
+        if session.phase == WorkflowPhase.WAITING_CONFIRMATION:
+            # 走既有"未确认"分支优雅收尾：唤醒后引擎按拒绝路径结束会话
+            session.confirmation_result = False
+            session.confirmation_feedback = "用户取消了执行计划"
+            session.confirmation_event.set()
         logger.info(f"[WorkflowEngine] Cancel requested for session {session_id}")
         return True
 

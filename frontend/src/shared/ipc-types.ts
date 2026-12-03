@@ -1073,7 +1073,7 @@ export interface ElectronApi {
     getNavigationState: (tabId?: string) => Promise<NavigationStateInfo>
     hideAll: () => Promise<void>
     showActive: () => Promise<void>
-    setBoundsConfig: (config: { sidebarWidth?: number; devPanelHeight?: number }) => Promise<void>
+    setBoundsConfig: (config: { sidebarWidth?: number; bannerHeight?: number; devPanelHeight?: number }) => Promise<void>
     cleanup: () => Promise<void>
     getCookies: () => Promise<CookieInfo[]>
     clearData: () => Promise<void>

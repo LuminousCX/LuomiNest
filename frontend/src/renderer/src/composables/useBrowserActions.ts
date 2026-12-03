@@ -94,7 +94,7 @@ export const useBrowserActions = () => {
     }
   }
 
-  /** 打开大图预览 */
+  /** 打开大图预览（原生视图让位由视图层协调，见 BrowserView.vue 的 previewItem watch） */
   const openScreenshot = (item: ScreenshotHistoryItem): void => {
     previewItem.value = item
   }

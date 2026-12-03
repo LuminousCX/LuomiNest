@@ -387,7 +387,7 @@ const rootStyle = computed(() => ({
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-base);
   width: calc(var(--bm-line-w) + 0.5px);
   height: 16px;
   border-radius: 1px;

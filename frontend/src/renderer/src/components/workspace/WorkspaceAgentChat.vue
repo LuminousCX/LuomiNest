@@ -1079,7 +1079,7 @@ defineExpose({
   justify-content: center;
   background: var(--workspace-bg);
   opacity: 0.85;
-  z-index: var(--z-sticky);
+  z-index: var(--z-overlay);
 }
 
 .conv-loading-content {
@@ -1174,7 +1174,8 @@ defineExpose({
   padding: var(--space-3) var(--space-6) var(--space-4);
   flex-shrink: 0;
   position: relative;
-  z-index: var(--z-dropdown);
+  /* 输入区只需压过滚动区，内部弹层自带更高 token */
+  z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

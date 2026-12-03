@@ -296,6 +296,7 @@ button:focus-visible {
   color: var(--lumi-danger);
 }
 
+/* 局部层谱（微刻度保留裸值）：状态条 2 < 字幕条 3 */
 .avatar-status {
   position: absolute;
   bottom: var(--space-3);
@@ -327,6 +328,7 @@ button:focus-visible {
   animation: pulse 0.6s var(--ease-in-out) infinite;
 }
 
+/* 局部层谱：字幕条 3，压过状态条 2 */
 .avatar-subtitle {
   position: absolute;
   bottom: var(--space-9);

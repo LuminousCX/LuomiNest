@@ -772,7 +772,7 @@ defineExpose({
   position: absolute;
   bottom: calc(100% + 8px);
   inset-inline: 0;
-  z-index: 6;
+  z-index: var(--z-dropdown);
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-light);
@@ -834,7 +834,7 @@ defineExpose({
 
 .pb-row {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -906,7 +906,7 @@ defineExpose({
 
 .pb-model-settings {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   display: flex;
   align-items: center;
   width: 100%;
@@ -1039,7 +1039,7 @@ defineExpose({
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-under);
   border-radius: inherit;
   background: radial-gradient(140% 120% at 0% 100%, color-mix(in srgb, var(--lumi-primary) 26%, transparent), transparent 62%);
   opacity: 0;
@@ -1054,7 +1054,7 @@ defineExpose({
 .pb-spark {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-under);
   width: 100%;
   height: 100%;
   border-radius: inherit;

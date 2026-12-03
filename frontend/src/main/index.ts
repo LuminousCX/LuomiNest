@@ -20,6 +20,18 @@ import { IpcChannels } from '@shared/ipc-types'
 
 const logger = createLuomiNestLogger('Main')
 
+// 全局错误兜底（B7）：捕获未捕获异常与未处理的 Promise rejection，仅补日志可见性。
+// 只记录、不退出进程（与现网行为保持兼容，避免兜底逻辑改变生命周期）。
+process.on('uncaughtException', (err) => {
+  logger.error('Uncaught exception:', err instanceof Error ? err.stack || err.message : err)
+})
+process.on('unhandledRejection', (reason) => {
+  logger.error(
+    'Unhandled promise rejection:',
+    reason instanceof Error ? reason.stack || reason.message : reason
+  )
+})
+
 if (platform() === 'win32') {
   // 启用 Windows 控制台 UTF-8 输出模式（ANSI 转义序列）
   process.stdout.write('\x1b[?65001h')

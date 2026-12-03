@@ -479,7 +479,7 @@ function toggleFilters() {
   border: 1px solid var(--workspace-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
-  z-index: 100;
+  z-index: var(--z-dropdown);
   display: flex;
   flex-direction: column;
   padding: var(--space-2);

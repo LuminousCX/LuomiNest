@@ -89,7 +89,7 @@ if (!isDesktopSurface.value && !isWelcomePage.value && !isLoginPage.value && !is
   left: 0;
   right: 0;
   height: 38px;
-  z-index: 10;
+  z-index: var(--z-sticky);
   -webkit-app-region: drag;
 }
 
@@ -135,7 +135,7 @@ if (!isDesktopSurface.value && !isWelcomePage.value && !isLoginPage.value && !is
   overflow: visible;
   min-height: 0;
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
 }
 
 .lumi-main {
@@ -158,12 +158,13 @@ if (!isDesktopSurface.value && !isWelcomePage.value && !isLoginPage.value && !is
 
 .lumi-app > router-view {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
 }
 
 .resize-handle {
   position: absolute;
-  z-index: 1000;
+  /* 不得压过模态遮罩（--z-modal 400）：模态打开时窗口边缘不得劫持指针 */
+  z-index: var(--z-sticky);
   transition: background var(--transition-fast);
 }
 

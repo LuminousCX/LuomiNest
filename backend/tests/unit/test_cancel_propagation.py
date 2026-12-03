@@ -174,3 +174,52 @@ async def test_workflow_stream_runner_cancel_propagates_with_cleanup(monkeypatch
         await _settle()
     finally:
         await workflow_engine._unregister_session(session_id)
+
+
+@pytest.mark.asyncio
+async def test_workflow_cancel_wakes_confirmation_wait(monkeypatch):
+    """B1 回归：WAITING_CONFIRMATION 阶段 cancel_session 必须唤醒
+    confirmation_event 等待点，会话得以收尾——旧实现只置 abort_requested，
+    无超时的等待协程永久挂起（前端 isRunning 卡死）。"""
+    from app.core.workflow import WorkflowMode, workflow_engine
+
+    confirmation_started = asyncio.Event()
+    confirmation_finished = asyncio.Event()
+
+    async def park_at_confirmation(session, provider, model, event_callback):
+        session.phase = WorkflowPhase.WAITING_CONFIRMATION
+        confirmation_started.set()
+        await session.confirmation_event.wait()
+        confirmation_finished.set()
+
+    monkeypatch.setattr(workflow_engine, "_run_workflow", park_at_confirmation)
+
+    task = asyncio.create_task(
+        workflow_engine.submit("长任务", mode=WorkflowMode.STANDARD)
+    )
+    try:
+        await asyncio.wait_for(confirmation_started.wait(), timeout=5)
+        sessions = [
+            s for s in workflow_engine._active_sessions.values()
+            if s.user_message == "长任务"
+        ]
+        assert sessions, "会话应已注册"
+        session = sessions[-1]
+        assert session.phase == WorkflowPhase.WAITING_CONFIRMATION
+
+        ok = await asyncio.wait_for(
+            workflow_engine.cancel_session(session.session_id), timeout=5
+        )
+        assert ok is True
+
+        # 关键断言：等待点被唤醒（旧实现此行超时挂死）
+        await asyncio.wait_for(confirmation_finished.wait(), timeout=5)
+        assert session.abort_requested is True
+    finally:
+        for s in list(workflow_engine._active_sessions.values()):
+            if s.user_message == "长任务":
+                await workflow_engine._unregister_session(s.session_id)
+        if not task.done():
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task

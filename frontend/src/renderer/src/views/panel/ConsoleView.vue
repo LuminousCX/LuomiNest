@@ -520,7 +520,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(100% + var(--space-1));
   left: 0;
-  z-index: var(--z-sticky);
+  z-index: var(--z-dropdown);
   min-width: 140px;
   padding: var(--space-1);
   background: var(--surface);

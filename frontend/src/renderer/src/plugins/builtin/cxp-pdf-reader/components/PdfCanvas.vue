@@ -429,7 +429,7 @@ onUnmounted(() => {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 1;
+  z-index: var(--z-base);
 }
 
 .pdf-text-layer :deep(.pdf-text-item) {
@@ -470,7 +470,7 @@ onUnmounted(() => {
   cursor: pointer;
   box-shadow: var(--shadow-sm);
   transition: all var(--transition-fast);
-  z-index: 2;
+  z-index: var(--z-raised);
 }
 
 .floating-nav.prev {

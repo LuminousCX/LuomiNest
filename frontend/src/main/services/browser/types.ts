@@ -29,6 +29,8 @@ export interface BrowserBounds {
 
 export interface BoundsConfig {
   sidebarWidth: number
+  /** 顶部让位高度（验证码/风控黄条等 DOM 横幅），原生视图 y 随之下移 */
+  bannerHeight: number
   devPanelHeight: number
 }
 

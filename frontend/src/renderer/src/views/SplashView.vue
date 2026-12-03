@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
 
 .splash-content {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
-  z-index: 1;
+  z-index: var(--z-base);
 }
 
 .footer-bar {

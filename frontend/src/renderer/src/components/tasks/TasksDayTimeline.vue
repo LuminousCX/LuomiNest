@@ -269,6 +269,7 @@ const tipOverflow = (group: HourGroup): TimelineTaskEntry[] => group.items.slice
 }
 
 /* ===== 任务打点 ===== */
+/* 局部层谱（微刻度保留裸值）：tl-group 2 < tl-now 3 < tl-group:hover 5 < tl-tip 6 */
 .tl-group {
   position: absolute;
   bottom: 0;
@@ -279,6 +280,7 @@ const tipOverflow = (group: HourGroup): TimelineTaskEntry[] => group.items.slice
   z-index: 2;
 }
 
+/* 局部层谱：悬停提至 5，压过 tl-now(3)，低于 tl-tip(6) */
 .tl-group:hover {
   z-index: 5;
 }
@@ -327,6 +329,7 @@ const tipOverflow = (group: HourGroup): TimelineTaskEntry[] => group.items.slice
 }
 
 /* ===== tooltip ===== */
+/* 局部层谱：气泡顶层 6，压过 tl-now(3) 与 tl-group:hover(5) */
 .tl-tip {
   position: absolute;
   bottom: 66px;
@@ -405,6 +408,7 @@ const tipOverflow = (group: HourGroup): TimelineTaskEntry[] => group.items.slice
 }
 
 /* ===== 当前时刻线 ===== */
+/* 局部层谱：now 线 3，压过 tl-group(2)，低于 hover(5) 与 tl-tip(6) */
 .tl-now {
   position: absolute;
   top: 0;

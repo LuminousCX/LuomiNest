@@ -872,29 +872,33 @@ window.addEventListener('click', closeMenu)
       <div v-else class="agent-picker-empty">{{ t('memory.tracks.noGroups') }}</div>
     </div>
 
-    <div v-if="showMenu" class="dropdown-menu" :style="{ left: menuPosition.x + 'px', top: menuPosition.y + 'px' }">
-      <div class="menu-item" @click="openConfirm('clearFacts')">
-        <Trash2 :size="16" />
-        <span>{{ t('memory.menu.clearFacts', { n: factCount }) }}</span>
+    <!-- Teleport body：玻璃背景(backdrop-filter)会把 fixed 后代锁进 .lumi-main 局部上下文，
+         右键菜单必须脱离才能与全局模态/通知正常比较层级（Z3-A） -->
+    <Teleport to="body">
+      <div v-if="showMenu" class="dropdown-menu" :style="{ left: menuPosition.x + 'px', top: menuPosition.y + 'px' }">
+        <div class="menu-item" @click="openConfirm('clearFacts')">
+          <Trash2 :size="16" />
+          <span>{{ t('memory.menu.clearFacts', { n: factCount }) }}</span>
+        </div>
+        <div class="menu-item" @click="openConfirm('clearKnowledge')">
+          <BookOpen :size="16" />
+          <span>{{ t('memory.menu.clearKnowledge') }}</span>
+        </div>
+        <div class="menu-item" @click="openConfirm('clearDailies')">
+          <Calendar :size="16" />
+          <span>{{ t('memory.menu.clearDailies') }}</span>
+        </div>
+        <div class="menu-item" @click="openConfirm('clearSummary')">
+          <Sparkles :size="16" />
+          <span>{{ t('memory.menu.clearSummary') }}</span>
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item danger" @click="openConfirm('resetAll')">
+          <Eraser :size="16" />
+          <span>{{ t('memory.menu.resetAll') }}</span>
+        </div>
       </div>
-      <div class="menu-item" @click="openConfirm('clearKnowledge')">
-        <BookOpen :size="16" />
-        <span>{{ t('memory.menu.clearKnowledge') }}</span>
-      </div>
-      <div class="menu-item" @click="openConfirm('clearDailies')">
-        <Calendar :size="16" />
-        <span>{{ t('memory.menu.clearDailies') }}</span>
-      </div>
-      <div class="menu-item" @click="openConfirm('clearSummary')">
-        <Sparkles :size="16" />
-        <span>{{ t('memory.menu.clearSummary') }}</span>
-      </div>
-      <div class="menu-divider"></div>
-      <div class="menu-item danger" @click="openConfirm('resetAll')">
-        <Eraser :size="16" />
-        <span>{{ t('memory.menu.resetAll') }}</span>
-      </div>
-    </div>
+    </Teleport>
 
     <ConfirmDialog
       :visible="showConfirm"
@@ -1009,7 +1013,7 @@ window.addEventListener('click', closeMenu)
 
 .dropdown-menu {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-modal-top);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

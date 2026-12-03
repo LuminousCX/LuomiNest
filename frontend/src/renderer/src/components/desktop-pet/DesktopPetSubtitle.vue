@@ -27,7 +27,7 @@ defineProps<{
   bottom: var(--space-4);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 50;
+  z-index: var(--z-float);
   max-width: 90%;
   padding: 6px 14px;
   border-radius: var(--radius-md);

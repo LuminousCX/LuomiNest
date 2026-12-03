@@ -831,7 +831,7 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: 0;
   width: 320px;
-  z-index: var(--z-sticky);
+  z-index: var(--z-drawer);
   display: flex;
   flex-direction: column;
   background: var(--surface);

@@ -72,9 +72,16 @@ class CxPluginRegistry:
             meta.error_message = error
 
     async def dispatch_event(self, event_type: CxEventType, event_data: dict[str, Any]) -> None:
-        """分发事件到所有匹配的处理器。"""
+        """分发事件到所有匹配的处理器。
+
+        非活跃（DISABLED/ERROR）插件的处理器跳过——禁用必须真实隔离
+        事件面，而非仅改状态字段。
+        """
         handlers = self.list_handlers(event_type)
         for entry in handlers:
+            meta = self._plugins.get(entry.plugin_id)
+            if meta is None or not meta.is_active:
+                continue
             instance = self._instances.get(entry.plugin_id)
             if instance is None:
                 continue

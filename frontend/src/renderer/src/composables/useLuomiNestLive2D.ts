@@ -1,5 +1,5 @@
 import '@pixi/unsafe-eval'
-import { ref, type Ref } from 'vue'
+import { ref, onBeforeUnmount, getCurrentInstance, type Ref } from 'vue'
 import { Application, Ticker } from 'pixi.js'
 import { validateLuomiNestModelUrl, resolveExpressionByModelUrl } from '@/config/luominest-models'
 import { createLuomiNestRendererLogger } from '@/utils/logger'
@@ -109,6 +109,16 @@ export const useLuomiNestLive2D = (canvasRef: Ref<HTMLCanvasElement | null>) => 
   let visibilityHandler: (() => void) | null = null
   let lastRequestedUrl = ''
   let lastRequestedScale = LUOMINEST_DEFAULT_MODEL_SCALE
+  // 卸载期竞态守卫：组件卸载时 stopChatStream 会同步回调 driveEmotion/triggerMotion，
+  // 与随后 destroy() 的模型销毁竞态，表情 XHR 被 abort 后 pixi 内部刷 "Failed to load
+  // expression" 告警。本钩子在视图层 cleanup hook（AvatarView onBeforeUnmount）之前
+  // 注册（注册序=执行序），先行置位以拦截卸载期的驱动调用。
+  let disposed = false
+  if (getCurrentInstance()) {
+    onBeforeUnmount(() => {
+      disposed = true
+    })
+  }
 
   const cleanupFocus = (): void => {
     if (focusTrackerCleanup) {
@@ -395,10 +405,12 @@ export const useLuomiNestLive2D = (canvasRef: Ref<HTMLCanvasElement | null>) => 
   }
 
   const triggerMotion = async (group: string, index: number = 0): Promise<void> => {
+    if (disposed) return
     await triggerLuomiNestMotion(currentModel, group, index)
   }
 
   const triggerExpression = async (name: string): Promise<void> => {
+    if (disposed) return
     await triggerLuomiNestExpression(currentModel, name)
   }
 
@@ -499,6 +511,7 @@ export const useLuomiNestLive2D = (canvasRef: Ref<HTMLCanvasElement | null>) => 
   }
 
   const destroy = (): void => {
+    disposed = true
     if (retryTimerId !== null) {
       clearTimeout(retryTimerId)
       retryTimerId = null

@@ -120,7 +120,7 @@ const emit = defineEmits<{
                     :key="ai"
                     :src="a"
                     class="assignee-avatar"
-                    :style="{ zIndex: task.assignees.length - ai }"
+                    :style="{ zIndex: Math.max(1, Math.min(9, task.assignees.length - ai)) }"
                     alt=""
                   />
                 </div>

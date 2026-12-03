@@ -1244,7 +1244,7 @@ watch(rangeKey, () => { loadData() })
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   pointer-events: none;
-  z-index: 10;
+  z-index: var(--z-sticky);
   min-width: 90px;
   transition: opacity var(--transition-fast);
 }

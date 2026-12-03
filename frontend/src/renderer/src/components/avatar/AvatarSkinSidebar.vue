@@ -265,7 +265,7 @@ const hiddenListExpanded = ref(false)
   border: 1px solid var(--border-light);
   color: var(--text-muted);
   cursor: pointer;
-  z-index: 10;
+  z-index: var(--z-sticky);
   transition: all var(--duration-normal) var(--ease-in-out);
 }
 

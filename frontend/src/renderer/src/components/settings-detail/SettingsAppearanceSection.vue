@@ -224,7 +224,7 @@ const activeColorThemeName = computed(() => {
 
 .appearance-hero__glass {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 80%, transparent);

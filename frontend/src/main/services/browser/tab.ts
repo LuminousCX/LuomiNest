@@ -70,6 +70,7 @@ class TabManager {
   private activeTabId: string | null = null
   private boundsConfig: BoundsConfig = {
     sidebarWidth: 60,
+    bannerHeight: 0,
     devPanelHeight: 0
   }
   private onTabUpdate: TabUpdateCallback | null = null

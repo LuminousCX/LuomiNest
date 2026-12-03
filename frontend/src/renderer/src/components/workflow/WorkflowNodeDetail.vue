@@ -65,7 +65,7 @@ defineEmits<{
   flex-direction: column;
   flex-shrink: 0;
   overflow-y: auto;
-  z-index: 2;
+  z-index: var(--z-raised);
 }
 
 .panel-header {

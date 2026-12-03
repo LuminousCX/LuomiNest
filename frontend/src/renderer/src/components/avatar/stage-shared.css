@@ -11,6 +11,19 @@
  * 不在组件内重复定义（scoped 只会改名同文件内定义的 keyframes，全局引用不受影响）。
  */
 
+/*
+ * 舞台层谱（z-index 统一刻度见 styles/variables.css §11）：
+ *   微刻度（值 <= 9，保留裸值，仅参与本文件内相对排序）：
+ *     avatar-core 1 < avatar-placeholder 2 < desktop-mode-hint 5
+ *   token 刻度（>= 10）：
+ *     stage-loading / stage-error var(--z-sticky) = 10（加载/错误遮罩，盖住画布）
+ *     < subtitle-overlay calc(var(--z-float) - 1) = 19（底部字幕）
+ *     < stage-overlay var(--z-float) = 20（左上信息标签）
+ *   subtitle 与 stage-overlay 同属 float 档且空间不重叠（底部居中 vs 左上角）；
+ *   三个舞台模板中 subtitle-overlay 均在 stage-overlay 之前，同档时 DOM
+ *   后置者居上，故 subtitle 用 calc 减一，保持原 15 < 20 的相对序。
+ */
+
 /* ---------- 顶部信息层 ---------- */
 
 .stage-overlay {
@@ -19,7 +32,7 @@
   left: var(--space-4);
   display: flex;
   gap: var(--space-2);
-  z-index: 20;
+  z-index: var(--z-float);
 }
 
 .overlay-tag {
@@ -51,7 +64,7 @@
   bottom: var(--space-6);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 15;
+  z-index: calc(var(--z-float) - 1);
   max-width: 80%;
   padding: var(--space-2) var(--space-5);
   border-radius: var(--radius-md);
@@ -129,7 +142,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  z-index: 10;
+  z-index: var(--z-sticky);
   background: color-mix(in srgb, var(--surface) 60%, transparent);
   backdrop-filter: blur(4px);
 }

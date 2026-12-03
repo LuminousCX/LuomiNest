@@ -52,6 +52,10 @@ class CxPluginLifecycle:
         # 遗留 JSON 合并完成标记：模块加载阶段 DB 可能尚未初始化，
         # 合并失败时保持 False，由后续首次读取时重试（_ensure_legacy_merged）
         self._legacy_merged = False
+        # 禁用期间暂存的插件工具对象（disable 时从 tool_registry 摘除、
+        # enable 时原样恢复）。插件在禁用态被卸载时不会主动清理此缓存，
+        # 遗留少量对象引用直到下次 enable/disable，量级可忽略。
+        self._disabled_tool_stash: dict[str, list[Any]] = {}
         self._merge_legacy_json()
 
     # ------------------------------------------------------------------
@@ -119,7 +123,7 @@ class CxPluginLifecycle:
         return self._read_disabled_plugins()
 
     async def enable_plugin(self, plugin_id: str) -> bool:
-        """启用插件。"""
+        """启用插件（恢复状态 + 回装禁用期间摘除的工具）。"""
         async with self._lock:
             metadata = luominest_plugin_registry.get_plugin(plugin_id)
             if metadata is None:
@@ -132,11 +136,19 @@ class CxPluginLifecycle:
                 self._write_disabled_plugins(disabled)
 
             luominest_plugin_registry.update_status(plugin_id, CxPluginStatus.ENABLED)
+            self._restore_stashed_tools(plugin_id)
             logger.info(f"[CxPlugin] Enabled: {plugin_id}")
             return True
 
     async def disable_plugin(self, plugin_id: str) -> bool:
-        """禁用插件（不卸载，仅标记为禁用状态）。"""
+        """禁用插件（不卸载；真实隔离事件面与工具面）。
+
+        - 事件面：registry.dispatch_event 对 DISABLED 插件跳过（见 registry.py）
+        - 工具面：插件注册进全局 tool_registry 的工具即时摘除，LLM 不再可调用；
+          工具对象暂存 _disabled_tool_stash，重新启用时原样恢复
+        - HTTP 面：FastAPI 不支持移除已挂载路由，插件 HTTP 接口仍可达
+          （结构性限制，与 unload 场景一致）
+        """
         async with self._lock:
             metadata = luominest_plugin_registry.get_plugin(plugin_id)
             if metadata is None:
@@ -148,8 +160,59 @@ class CxPluginLifecycle:
                 self._write_disabled_plugins(disabled)
 
             luominest_plugin_registry.update_status(plugin_id, CxPluginStatus.DISABLED)
+            await self._stash_and_unregister_tools(plugin_id)
             logger.info(f"[CxPlugin] Disabled: {plugin_id}")
             return True
+
+    async def _stash_and_unregister_tools(self, plugin_id: str) -> None:
+        """摘除插件注册进全局 tool_registry 的工具，并暂存工具对象供恢复。
+
+        直接操作 tool_registry（绕开 context.unregister_tool 的权限守卫与
+        名单维护），保持 context._registered_tool_names 不变，插件自身对
+        工具名单的认知不受禁用影响。
+        """
+        from app.core.tools import tool_registry
+
+        instance = luominest_plugin_registry.get_instance(plugin_id)
+        if instance is None:
+            return
+        context = getattr(instance, "context", None)
+        if context is None:
+            return
+        stash: list[Any] = []
+        for tool_name in list(context.get_registered_tool_names()):
+            tool = tool_registry.get(tool_name)
+            if tool is not None:
+                stash.append(tool)
+            try:
+                tool_registry.unregister(tool_name)
+                logger.debug(
+                    f"[CxPlugin] Tool unregistered on disable: {tool_name} (plugin={plugin_id})"
+                )
+            except Exception as e:
+                logger.warning(
+                    f"[CxPlugin] Failed to unregister tool {tool_name} "
+                    f"(plugin={plugin_id}): {e}"
+                )
+        if stash:
+            self._disabled_tool_stash[plugin_id] = stash
+
+    def _restore_stashed_tools(self, plugin_id: str) -> None:
+        """回装禁用期间暂存的插件工具。"""
+        from app.core.tools import tool_registry
+
+        stash = self._disabled_tool_stash.pop(plugin_id, None)
+        if not stash:
+            return
+        for tool in stash:
+            try:
+                tool_registry.register(tool, force=True)
+                logger.debug(f"[CxPlugin] Tool restored on enable: {tool.name} (plugin={plugin_id})")
+            except Exception as e:
+                logger.warning(
+                    f"[CxPlugin] Failed to restore tool {tool.name} "
+                    f"(plugin={plugin_id}): {e}"
+                )
 
     async def reload_plugin(self, plugin_id: str) -> bool:
         """重载插件 — 卸载后重新加载。"""

@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(100% + var(--space-2));
   left: 0;
-  z-index: 60;
+  z-index: var(--z-dropdown);
   width: 264px;
   padding: var(--space-3);
   display: flex;

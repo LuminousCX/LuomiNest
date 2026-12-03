@@ -13,8 +13,8 @@
  * 所有注册项都记录所属 pluginId，便于插件停用时批量清理。
  */
 
-import { computed, reactive, readonly } from 'vue'
-import type { ComputedRef } from 'vue'
+import { computed, markRaw, reactive, readonly, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import type {
   CxViewContribution,
@@ -49,6 +49,15 @@ const _views = reactive<CxViewRegistryEntry[]>([])
 const _commands = reactive<CxCommandRegistryEntry[]>([])
 const _themes = reactive<CxThemeRegistryEntry[]>([])
 
+/**
+ * 视图注册表版本号：任何视图注册/覆盖/注销都自增，作为路由同步的精确触发信号。
+ *
+ * 为什么需要：同名视图"原位覆盖"（registerView 去重路径，existingIdx>=0 时替换
+ * 条目）不改变 pluginViews.length，watch length 会漏掉覆盖事件，导致 router 持续
+ * 持有旧组件；watch 本计数可精确感知每一次视图注册表变更（廉价且不含无关触发）。
+ */
+const _registryVersion = ref(0)
+
 // ---------------------------------------------------------------------------
 // 内部辅助：命名空间前缀计算
 // ---------------------------------------------------------------------------
@@ -73,6 +82,8 @@ function registerView(pluginId: string, view: CxViewContribution): CxViewRegistr
   )
   const entry: CxViewRegistryEntry = {
     ...view,
+    // markRaw：组件对象存入响应式注册表会被深度代理，Vue 告警且带来无谓渲染开销
+    component: view.component ? markRaw(view.component) : view.component,
     pluginId,
     fullPath: viewFullPath(pluginId, view.path),
     fullName: viewFullName(pluginId, view.name),
@@ -82,6 +93,8 @@ function registerView(pluginId: string, view: CxViewContribution): CxViewRegistr
   } else {
     _views.push(entry)
   }
+  // 新增与同名覆盖都算注册表变更（覆盖不改变 length，必须靠版本号通知路由同步）
+  _registryVersion.value++
   return entry
 }
 
@@ -89,13 +102,21 @@ function unregisterView(pluginId: string, name: string): void {
   const idx = _views.findIndex(
     (v) => v.pluginId === pluginId && v.name === name
   )
-  if (idx >= 0) _views.splice(idx, 1)
+  if (idx >= 0) {
+    _views.splice(idx, 1)
+    _registryVersion.value++
+  }
 }
 
 function unregisterAllViews(pluginId: string): void {
+  let removed = false
   for (let i = _views.length - 1; i >= 0; i--) {
-    if (_views[i].pluginId === pluginId) _views.splice(i, 1)
+    if (_views[i].pluginId === pluginId) {
+      _views.splice(i, 1)
+      removed = true
+    }
   }
+  if (removed) _registryVersion.value++
 }
 
 function registerCommand(pluginId: string, command: CxCommandContribution): CxCommandRegistryEntry {
@@ -230,6 +251,8 @@ interface CxContributionRegistry {
   pluginCommands: Readonly<CxCommandRegistryEntry[]>
   pluginThemes: Readonly<CxThemeRegistryEntry[]>
   sidebarPluginViews: ComputedRef<Readonly<CxViewRegistryEntry[]>>
+  /** 视图注册表版本号（只读）：视图注册/覆盖/注销时自增，供路由同步 watch 触发 */
+  registryVersion: Readonly<Ref<number>>
   executeCommand: typeof executeCommand
   getAllViewRoutes: typeof getAllViewRoutes
   viewEntryToRoute: typeof viewEntryToRoute
@@ -252,6 +275,7 @@ export const cxContributionRegistry: CxContributionRegistry = {
   pluginCommands: pluginCommands as Readonly<CxCommandRegistryEntry[]>,
   pluginThemes: pluginThemes as Readonly<CxThemeRegistryEntry[]>,
   sidebarPluginViews: sidebarPluginViews as ComputedRef<Readonly<CxViewRegistryEntry[]>>,
+  registryVersion: readonly(_registryVersion),
   executeCommand,
   getAllViewRoutes,
   viewEntryToRoute,

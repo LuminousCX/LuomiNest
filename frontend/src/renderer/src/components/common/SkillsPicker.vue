@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border-light);
-  z-index: 9999;
+  z-index: var(--z-dropdown);
   overflow: hidden;
 }
 

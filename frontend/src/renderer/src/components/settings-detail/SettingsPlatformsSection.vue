@@ -370,7 +370,7 @@ onMounted(() => {
     </div>
   </div>
 
-    <LumiModal :visible="showAddPlatformDialog" :title="t('settingsEx.platforms.addDialogTitle')" size="lg" :z-index="1000" @close="closeAddPlatformDialog">
+    <LumiModal :visible="showAddPlatformDialog" :title="t('settingsEx.platforms.addDialogTitle')" size="lg" :z-index="500" @close="closeAddPlatformDialog">
 
         <div v-if="!selectedAdapterType" class="platform-dialog-body">
           <p class="platform-dialog-desc">{{ t('settingsEx.platforms.selectType') }}</p>
@@ -428,7 +428,7 @@ onMounted(() => {
         </template>
     </LumiModal>
 
-    <LumiModal v-if="editingInstance" :visible="showEditPlatformDialog" :title="t('settingsEx.platforms.editDialogTitle', { name: editingInstance.name })" size="lg" :z-index="1000" @close="closeEditPlatformDialog">
+    <LumiModal v-if="editingInstance" :visible="showEditPlatformDialog" :title="t('settingsEx.platforms.editDialogTitle', { name: editingInstance.name })" size="lg" :z-index="500" @close="closeEditPlatformDialog">
         <div class="platform-dialog-body">
           <div class="platform-form-group">
             <label class="platform-form-label">{{ t('settingsEx.platforms.instanceName') }}</label>
@@ -460,7 +460,7 @@ onMounted(() => {
         </template>
     </LumiModal>
 
-    <LumiModal :visible="showMainAgentDialog" :title="t('settingsEx.platforms.mainAgentTitle')" size="lg" :z-index="1000" @close="closeMainAgentDialog">
+    <LumiModal :visible="showMainAgentDialog" :title="t('settingsEx.platforms.mainAgentTitle')" size="lg" :z-index="500" @close="closeMainAgentDialog">
         <div class="platform-dialog-body">
           <div class="platform-form-group">
             <label class="platform-form-label">{{ t('settingsEx.platforms.systemPrompt') }}</label>

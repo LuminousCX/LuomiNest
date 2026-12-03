@@ -752,7 +752,7 @@ function getCustomThemePreviewColors(theme: ColorTheme): string[] {
 
 .preview-glass {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   padding: var(--space-4) var(--space-6);
   border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--surface) 78%, transparent);

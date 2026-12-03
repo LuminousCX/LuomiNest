@@ -1009,7 +1009,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: var(--space-4);
   right: var(--space-4);
-  z-index: 25;
+  z-index: var(--z-dropdown);
 }
 
 /* 工坊错误卡片：覆盖舞台居中展示（z-index 低于背景菜单，避免挡住入口） */
@@ -1023,6 +1023,6 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   width: min(560px, calc(100% - 2 * var(--space-4)));
   max-height: calc(100% - 2 * var(--space-4));
-  z-index: 22;
+  z-index: var(--z-float);
 }
 </style>

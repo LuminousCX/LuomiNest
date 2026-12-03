@@ -67,9 +67,12 @@ export function calculateBounds(
   
   return {
     x: config.sidebarWidth,
-    y: BROWSER_LAYOUT.TOTAL_HEADER_HEIGHT,
+    y: BROWSER_LAYOUT.TOTAL_HEADER_HEIGHT + config.bannerHeight,
     width: Math.max(100, winWidth - config.sidebarWidth),
-    height: Math.max(100, winHeight - BROWSER_LAYOUT.TOTAL_HEADER_HEIGHT - config.devPanelHeight)
+    height: Math.max(
+      100,
+      winHeight - BROWSER_LAYOUT.TOTAL_HEADER_HEIGHT - config.bannerHeight - config.devPanelHeight
+    )
   }
 }
 

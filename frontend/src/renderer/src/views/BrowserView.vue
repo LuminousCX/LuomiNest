@@ -157,6 +157,34 @@ const syncShotStripBounds = (): void => {
 
 watch(() => history.value.length, syncShotStripBounds)
 
+// ===== 原生视图让位协调 =====
+// WebContentsView 是原生层，恒渲染在窗口 DOM 之上：任何需要盖到网页上的 DOM
+// （截图预览弹层、ErrorPage）都必须让主进程摘下视图才可见；恢复挂载由本处统一调度。
+const isTabErrored = computed(() => !!activeTab.value?.error && !activeTab.value?.loading)
+
+watch(previewItem, (cur) => {
+  if (cur) {
+    window.api?.tab.hideAll().catch(() => {})
+  } else if (!isTabErrored.value) {
+    window.api?.tab.showActive().catch(() => {})
+  }
+})
+
+watch(isTabErrored, (errored) => {
+  if (errored) {
+    window.api?.tab.hideAll().catch(() => {})
+  } else if (!previewItem.value) {
+    window.api?.tab.showActive().catch(() => {})
+  }
+})
+
+// ===== 验证码/风控黄条显隐 → 同步主进程顶部让位高度 =====
+const syncCaptchaBounds = (): void => {
+  window.api?.tab.setBoundsConfig({ bannerHeight: showCaptchaBanner.value ? 36 : 0 })?.catch(() => {})
+}
+
+watch(showCaptchaBanner, syncCaptchaBounds)
+
 onMounted(async () => {
   await syncTabs()
   await restoreActiveTab()
@@ -168,6 +196,7 @@ onMounted(async () => {
 
   setupSidebarObserver()
   syncShotStripBounds()
+  syncCaptchaBounds()
 })
 
 onUnmounted(() => {
@@ -265,6 +294,8 @@ onUnmounted(() => {
     </div>
 
     <!-- 截图大图预览弹层（点击历史缩略图打开，可复制/另存） -->
+    <!-- Teleport body：脱离 .lumi-main 的 backdrop-filter 局部上下文（Z3-A），玻璃背景开/关行为一致 -->
+    <Teleport to="body">
     <div v-if="previewItem" class="screenshot-overlay" @click="closeScreenshot">
       <div class="screenshot-modal" @click.stop>
         <div class="screenshot-header">
@@ -297,6 +328,7 @@ onUnmounted(() => {
         <img :src="previewItem.dataUrl" class="screenshot-image" :alt="t('browser.screenshotAlt')" />
       </div>
     </div>
+    </Teleport>
 
     <!-- 操作反馈 toast -->
     <Transition name="toast-fade">
@@ -313,6 +345,7 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   background: var(--surface);
+  position: relative;
 }
 
 .captcha-banner {
@@ -524,9 +557,11 @@ onUnmounted(() => {
 }
 
 /* ===== toast ===== */
+/* 置顶放置：WebContentsView 挂载时底部区域被原生层覆盖，DOM toast 必须落在
+   标签/地址栏（恒为 DOM 区域）之上才可见 */
 .toast-notification {
-  position: fixed;
-  bottom: var(--space-6);
+  position: absolute;
+  top: var(--space-3);
   left: 50%;
   transform: translateX(-50%);
   display: flex;

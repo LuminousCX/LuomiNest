@@ -167,7 +167,7 @@ const jumpTo = (idx: number): void => {
   color: var(--text-muted);
   border-radius: var(--radius-full);
   transition: all var(--transition-normal);
-  z-index: 10;
+  z-index: var(--z-sticky);
 }
 
 .skip-btn:hover {
@@ -180,7 +180,7 @@ const jumpTo = (idx: number): void => {
   width: 100%;
   max-width: 480px;
   padding: var(--space-9);
-  z-index: 1;
+  z-index: var(--z-base);
 }
 
 .step-dots {

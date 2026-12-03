@@ -201,7 +201,7 @@ defineExpose({
   margin: auto;
   width: 256px;
   height: 256px;
-  z-index: 1;
+  z-index: var(--z-base);
   image-rendering: auto;
 }
 

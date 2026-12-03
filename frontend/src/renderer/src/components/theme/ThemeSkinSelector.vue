@@ -287,6 +287,7 @@ function handleCreate() {
   opacity: 1;
 }
 
+/* 局部层谱（微刻度保留裸值）：角标 2 < 悬停操作层 3 */
 .preset-card__check {
   position: absolute;
   top: var(--space-2);
@@ -303,6 +304,7 @@ function handleCreate() {
   z-index: 2;
 }
 
+/* 局部层谱：悬停操作层 3，压过角标 2 */
 .preset-card__actions {
   position: absolute;
   inset: 0;
